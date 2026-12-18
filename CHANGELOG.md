@@ -23,6 +23,8 @@ All notable changes to Sentrovia are documented here. Published release tags and
 
 ### Added
 
+- Recovery confirmation: a monitor can require several consecutive successful checks (1–10, *Consecutive successes to recover*, default 1) before an outage is closed and the recovery alert is sent. Until then the monitor stays down, shows "Recovering · n/m successful checks", and is rechecked on the verification interval; a new failure resets the count. CSV import, configuration export and backups include the setting.
+- Each HTTP, keyword and JSON check records how long DNS lookup, connecting, the TLS handshake and the first response byte took. For the slowest monitors, reports show the average and p95 of each step and which step took the most time.
 - Monitors can be duplicated from the monitor list (copy icon) or from the edit dialog. The create form opens with every setting of the original and the name "<name> (copy)"; the target must be changed before saving, a heartbeat copy gets its own heartbeat URL, and a PostgreSQL copy asks for the database password again.
 - The monitor timeline shows a 90-day calendar of daily availability: one cell per day in the workspace time zone, colored by how much downtime the day had, with the day's uptime, downtime, incidents and checks on hover, tap or arrow keys, and a table of the days with downtime. It uses the same outage-time uptime as reports and SLA figures; days without checks show as no data. A new index on `monitor_checks (monitor_id, created_at)` keeps the per-monitor query fast in large workspaces.
 - Browser alerts: in **Profile → Alerts**, each browser can turn on desktop notifications, a short alert sound, and alerts for recoveries. While a console tab is open, a confirmed outage (not a failure still being verified) shows a notification and plays the sound; several monitors failing together share one notification, and clicking it opens the offline monitors. Only one open tab alerts, and another tab takes over when it is closed. The choice is saved in the browser; nothing changes for email and the other channels.
@@ -34,6 +36,7 @@ All notable changes to Sentrovia are documented here. Published release tags and
 
 ### Fixed
 
+- Keyword and JSON assertions read the response body up to the 100 KB limit, whatever *Response max length* says. Before, a keyword or JSON value past that length (1,024 bytes by default) was reported as missing and raised false outages. *Response max length* now only limits how much of the body is kept as failure evidence.
 - Stopped sending a generated "unavailable" image when a monitored page cannot load.
 - Attached the browser's real error page (connection refused or reset, DNS failure, certificate error) to outage alerts, instead of sending no screenshot, by capturing with full headless Chromium, which renders network error pages.
 - Outage screenshots now wait for the page as long as the monitor timeout (up to 60 seconds) instead of 8 seconds, so slow sites no longer lose their screenshot. A page that is still loading is captured as-is: loading is stopped like pressing Esc, so the browser draws what the server actually sent (including a blank page when it sent nothing). No image is ever generated; when the browser cannot draw the page at all, the alert goes without a screenshot and the reason is logged.
@@ -74,6 +77,11 @@ All notable changes to Sentrovia are documented here. Published release tags and
 - Editing a report schedule (*Edit*) saves changes to that schedule instead of creating a new one.
 - Going back from the administrator step of workspace setup keeps the names and email that were typed.
 - When a session ends while a page is open (it expired, the password was changed on another device, or the account was removed from the workspace), a banner says "Your session has ended" with *Sign in again*, which returns to the same page after signing in; it does not leave the page by itself, so unsaved text can be copied first. Before, every panel showed "Unauthorized" or "could not be loaded" with a *Try again* that could not work. API requests without a session now get a JSON 401 instead of a redirect to the sign-in page, which `fetch` received as an HTML page with status 200.
+
+### Changed
+
+- A monitor in verification is rechecked on its own interval, kept between 10 seconds and one minute, instead of a fixed minute, so confirming or clearing a failure on a frequent monitor takes less time.
+- The worker no longer queries the monitor's lease and updates the worker state row after every check. The lease is reconfirmed at most once a second while results are written and always just before an alert is queued, and the checked-count is updated once per batch, which removes several database round trips per check.
 
 ## [0.1.7] - 2026-09-22
 

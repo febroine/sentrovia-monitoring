@@ -62,6 +62,7 @@ Sentrovia checks reachability and response health. It does not collect CPU, memo
 - Configurable failure thresholds. Each verification retry gets more time, up to twice the monitor timeout.
 - A connectivity check against several independent public endpoints. If the monitoring server is offline, checks pause instead of reporting every site as down.
 - A final confirmation probe just before the outage is declared.
+- Optional recovery confirmation: an outage closes only after a set number of consecutive successful checks, so a flapping site does not send a burst of down and up alerts.
 - Checks identify as a desktop browser, so firewalls and bot filters do not mistake them for attacks and block them.
 
 **Evidence for every failure**
@@ -162,6 +163,7 @@ flowchart LR
 2. **Connectivity check.** Before a failure counts, the worker tests its own internet access against several independent public endpoints. If none answers, the problem is on the monitoring side: checks pause and no monitor changes state.
 3. **Final probe.** When the failure threshold is reached, one more probe runs. If it succeeds, the monitor returns to healthy and no alert is sent.
 4. **Confirmed outage.** The outage, its diagnostics, and what the check saw are recorded, and the alert is queued for delivery.
+5. **Recovery.** The outage closes after the monitor's *Consecutive successes to recover* (1 by default) successful checks in a row; then the recovery alert is sent.
 
 ## Alerts, Screenshots, and Failure Evidence
 
