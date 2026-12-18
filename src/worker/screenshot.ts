@@ -630,6 +630,8 @@ function formatSeconds(ms: number) {
   return `${seconds < 10 ? seconds.toFixed(1) : Math.round(seconds)} s`;
 }
 
+const BROWSER_COULD_NOT_DRAW = "browser could not draw the page (its scripts may be keeping it busy)";
+
 async function captureCurrentBrowserFrame(page: Page) {
   const session = await withTimeout(
     page.context().newCDPSession(page),
@@ -641,8 +643,15 @@ async function captureCurrentBrowserFrame(page: Page) {
       format: "jpeg",
       quality: SCREENSHOT_JPEG_QUALITY,
       captureBeyondViewport: false,
-    }), SCREENSHOT_FRAME_CAPTURE_TIMEOUT_MS, "browser could not draw the page (its scripts may be keeping it busy)");
+    }), SCREENSHOT_FRAME_CAPTURE_TIMEOUT_MS, BROWSER_COULD_NOT_DRAW);
     return Buffer.from(data, "base64");
+  } catch (error) {
+    // Older Chromium builds never answer while page scripts hold the renderer; newer ones give up
+    // with this protocol error. Both mean the same thing for the alert.
+    if (error instanceof Error && error.message.includes("Unable to capture screenshot")) {
+      throw new Error(BROWSER_COULD_NOT_DRAW);
+    }
+    throw error;
   } finally {
     // A busy page never acknowledges the detach; closing the browser releases the session anyway.
     void session.detach().catch(() => undefined);
