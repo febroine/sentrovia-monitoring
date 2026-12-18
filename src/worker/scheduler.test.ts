@@ -163,7 +163,7 @@ vi.mock("@/worker/checker", () => ({
         : monitor.intervalValue * 60_000;
     return new Date(checkedAt.getTime() + Math.min(intervalMs, 60_000));
   },
-  calculateVerificationCheckAt: (checkedAt: Date) => new Date(checkedAt.getTime() + 60_000),
+  calculateVerificationCheckAt: (_monitor: Monitor, checkedAt: Date) => new Date(checkedAt.getTime() + 60_000),
   checkMonitor: mocks.checkMonitor,
 }));
 

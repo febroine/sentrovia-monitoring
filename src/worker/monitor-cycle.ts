@@ -267,7 +267,7 @@ async function recordVerificationTransition(
     lastCheckedAt: result.checkedAt,
     nextCheckAt: confirmedOutage
       ? calculateOutageRecheckAt(monitor, result.checkedAt, probe.checkCompletedAt)
-      : calculateVerificationCheckAt(result.checkedAt, probe.checkCompletedAt),
+      : calculateVerificationCheckAt(monitor, result.checkedAt, probe.checkCompletedAt),
     lastSuccessAt: monitor.lastSuccessAt,
     lastFailureAt: previousStatus === "up" ? result.checkedAt : monitor.lastFailureAt ?? result.checkedAt,
     sslExpiresAt: result.sslExpiresAt,
@@ -302,7 +302,7 @@ async function recordInitialFailureTransition(
     status: "pending",
     statusCode: result.statusCode,
     lastCheckedAt: result.checkedAt,
-    nextCheckAt: calculateVerificationCheckAt(result.checkedAt, probe.checkCompletedAt),
+    nextCheckAt: calculateVerificationCheckAt(monitor, result.checkedAt, probe.checkCompletedAt),
     lastSuccessAt: monitor.lastSuccessAt,
     lastFailureAt: previousStatus === "up" ? result.checkedAt : monitor.lastFailureAt ?? result.checkedAt,
     sslExpiresAt: result.sslExpiresAt,
@@ -618,7 +618,7 @@ async function recordConfigurationFailure(
     statusCode: monitor.statusCode,
     lastCheckedAt: result.checkedAt,
     nextCheckAt: monitor.verificationMode
-      ? calculateVerificationCheckAt(result.checkedAt, completedAt)
+      ? calculateVerificationCheckAt(monitor, result.checkedAt, completedAt)
       : monitor.status === "down"
         ? calculateOutageRecheckAt(monitor, result.checkedAt, completedAt)
         : calculateNextCheckAt(monitor, result.checkedAt, completedAt),

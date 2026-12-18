@@ -7,7 +7,12 @@ vi.mock("@/worker/check-ping", () => ({ checkPingMonitor: vi.fn() }));
 vi.mock("@/worker/check-port", () => ({ checkPortMonitor: vi.fn() }));
 vi.mock("@/worker/check-postgres", () => ({ checkPostgresMonitor: vi.fn() }));
 
-import { calculateNextCheckAt, calculateOutageRecheckAt, checkMonitor } from "@/worker/checker";
+import {
+  calculateNextCheckAt,
+  calculateOutageRecheckAt,
+  calculateVerificationCheckAt,
+  checkMonitor,
+} from "@/worker/checker";
 import { checkHttpMonitor } from "@/worker/check-http";
 
 describe("monitor checker dispatch", () => {
@@ -58,6 +63,26 @@ describe("monitor checker dispatch", () => {
     expect(calculateOutageRecheckAt(monitor, checkedAt)).toEqual(
       new Date("2026-09-01T11:07:00.000Z")
     );
+  });
+
+  it("retries a failed check on the monitor's own interval, between 10 and 60 seconds", () => {
+    const checkedAt = new Date("2026-09-01T11:06:00.000Z");
+    const at = (intervalValue: number, intervalUnit: string) =>
+      calculateVerificationCheckAt({ intervalValue, intervalUnit } as Monitor, checkedAt).getTime() - checkedAt.getTime();
+
+    expect(at(30, "sn")).toBe(30_000);
+    expect(at(2, "sn")).toBe(10_000);
+    expect(at(1, "dk")).toBe(60_000);
+    expect(at(15, "dk")).toBe(60_000);
+    expect(at(1, "sa")).toBe(60_000);
+  });
+
+  it("does not retry a failed check before the previous probe finished", () => {
+    const monitor = { intervalValue: 30, intervalUnit: "sn" } as Monitor;
+    const checkedAt = new Date("2026-09-01T11:06:00.000Z");
+    const completedAt = new Date("2026-09-01T11:06:45.000Z");
+
+    expect(calculateVerificationCheckAt(monitor, checkedAt, completedAt)).toEqual(completedAt);
   });
 
   it("does not slow confirmed outage checks that already run more frequently", () => {

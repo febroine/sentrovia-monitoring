@@ -8,7 +8,10 @@ import { checkPortMonitor } from "@/worker/check-port";
 import { checkPostgresMonitor } from "@/worker/check-postgres";
 import type { CheckResult } from "@/worker/types";
 
-const VERIFICATION_INTERVAL_MS = 60_000;
+// A failed check is retried on the monitor's own interval, between these bounds: a fixed minute held a
+// 30-second monitor's alert back, and a 1-second monitor would retry faster than a slow site can answer.
+const MAX_VERIFICATION_INTERVAL_MS = 60_000;
+const MIN_VERIFICATION_INTERVAL_MS = 10_000;
 const HEARTBEAT_DEADLINE_OFFSET_MS = 1;
 
 export async function checkMonitor(
@@ -68,8 +71,18 @@ export function calculateNextCheckAt(monitor: Monitor, checkedAt: Date, complete
   ));
 }
 
-export function calculateVerificationCheckAt(checkedAt: Date, completedAt = checkedAt) {
-  return new Date(Math.max(checkedAt.getTime() + VERIFICATION_INTERVAL_MS, completedAt.getTime()));
+export function calculateVerificationIntervalMs(monitor: Pick<Monitor, "intervalValue" | "intervalUnit">) {
+  const intervalMs = intervalToMs(monitor.intervalValue, monitor.intervalUnit);
+  if (!Number.isFinite(intervalMs) || intervalMs <= 0) return MAX_VERIFICATION_INTERVAL_MS;
+  return Math.min(MAX_VERIFICATION_INTERVAL_MS, Math.max(MIN_VERIFICATION_INTERVAL_MS, intervalMs));
+}
+
+export function calculateVerificationCheckAt(
+  monitor: Pick<Monitor, "intervalValue" | "intervalUnit">,
+  checkedAt: Date,
+  completedAt = checkedAt
+) {
+  return new Date(Math.max(checkedAt.getTime() + calculateVerificationIntervalMs(monitor), completedAt.getTime()));
 }
 
 export function calculateOutageRecheckAt(
@@ -78,7 +91,7 @@ export function calculateOutageRecheckAt(
   completedAt = checkedAt
 ) {
   const regularCheckAt = calculateNextCheckAt(monitor, checkedAt, completedAt);
-  const verificationCheckAt = calculateVerificationCheckAt(checkedAt, completedAt);
+  const verificationCheckAt = calculateVerificationCheckAt(monitor, checkedAt, completedAt);
 
   return regularCheckAt < verificationCheckAt ? regularCheckAt : verificationCheckAt;
 }

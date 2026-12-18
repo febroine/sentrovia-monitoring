@@ -158,7 +158,7 @@ flowchart LR
     I --> J["Queue the alert"]
 ```
 
-1. **First failure.** The monitor enters verification mode and is rechecked every minute. Each retry gets more time, up to twice the monitor timeout, so a slow but working site is not reported as down.
+1. **First failure.** The monitor enters verification mode and is rechecked on its own interval, at least every minute and at most every 10 seconds. Each retry gets more time, up to twice the monitor timeout, so a slow but working site is not reported as down.
 2. **Connectivity check.** Before a failure counts, the worker tests its own internet access against several independent public endpoints. If none answers, the problem is on the monitoring side: checks pause and no monitor changes state.
 3. **Final probe.** When the failure threshold is reached, one more probe runs. If it succeeds, the monitor returns to healthy and no alert is sent.
 4. **Confirmed outage.** The outage, its diagnostics, and what the check saw are recorded, and the alert is queued for delivery.
