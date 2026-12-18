@@ -3,6 +3,7 @@ import {
   calculateMonitorLeaseMs,
   claimDueMonitors,
   countDueMonitors,
+  incrementWorkerCheckedCount,
   releaseMonitorLease,
   renewMonitorLease,
   updateWorkerState,
@@ -216,6 +217,14 @@ async function recordFinishedBatch(
   scheduleLags: number[]
 ) {
   const finishedAt = new Date();
+  const probeCount = results.reduce((sum, item) => sum + item.probeCount, 0);
+  if (probeCount > 0) {
+    // Once per batch rather than once per check: every slot updating the single worker_state row made
+    // the checks queue on its row lock.
+    await incrementWorkerCheckedCount(probeCount).catch((error) => {
+      console.error("[sentrovia] Unable to record the checked monitor count.", error);
+    });
+  }
   const latencyValues = results
     .map((item) => item.latencyMs)
     .filter((item): item is number => typeof item === "number");

@@ -1566,19 +1566,77 @@ describe("monitoring scheduler verification flow", () => {
     );
   });
 
-  it("does not write side effects when a monitor lease is revoked by a history reset", async () => {
-    mocks.isMonitorLeaseActive
-      .mockResolvedValueOnce(true)
-      .mockResolvedValueOnce(false);
-    mocks.dueMonitors = [buildMonitor({ status: "up", retries: 3 })];
+  it("does not queue an alert when the monitor lease was revoked after its result was recorded", async () => {
+    mocks.isMonitorLeaseActive.mockResolvedValue(false);
+    mocks.dueMonitors = [
+      buildMonitor({
+        status: "down",
+        retries: 1,
+        consecutiveFailures: 4,
+        lastFailureAt: new Date("2026-05-08T06:55:00.000Z"),
+      }),
+    ];
 
     await runCycleAndSendAlerts();
 
     expect(mocks.recordMonitorResult).toHaveBeenCalled();
-    expect(mocks.appendMonitorCheck).not.toHaveBeenCalled();
-    expect(mocks.appendMonitorEvent).not.toHaveBeenCalled();
+    expect(mocks.enqueueNotificationJob).not.toHaveBeenCalled();
     expect(mocks.sendMonitorNotifications).not.toHaveBeenCalled();
     expect(mocks.isMonitorLeaseActive).toHaveBeenCalledWith("monitor-1", "lease-1");
+  });
+
+  it("stops writing once a revoked lease is rechecked after the confirmation window", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-05-08T07:00:05.000Z"));
+      mocks.isMonitorLeaseActive.mockResolvedValue(false);
+      // A slow write moves past the window in which a confirmed lease is trusted.
+      mocks.appendMonitorCheck.mockImplementation(async () => {
+        vi.setSystemTime(new Date(Date.now() + 2_000));
+        return null;
+      });
+      mocks.checkResult = {
+        ok: true,
+        status: "up",
+        statusCode: 200,
+        latencyMs: 80,
+        errorMessage: null,
+        failureReason: null,
+        checkedAt: new Date("2026-05-08T07:00:00.000Z"),
+        sslExpiresAt: null,
+      };
+      mocks.dueMonitors = [buildMonitor({ status: "up", retries: 3 })];
+
+      await runCycleAndSendAlerts();
+
+      expect(mocks.appendMonitorCheck).toHaveBeenCalledTimes(1);
+      expect(mocks.appendMonitorEvent).not.toHaveBeenCalled();
+      expect(mocks.isMonitorLeaseActive).toHaveBeenCalledWith("monitor-1", "lease-1");
+    } finally {
+      mocks.appendMonitorCheck.mockReset();
+      vi.useRealTimers();
+    }
+  });
+
+  it("checks a healthy monitor's lease without a query per write", async () => {
+    mocks.checkResult = {
+      ok: true,
+      status: "up",
+      statusCode: 200,
+      latencyMs: 80,
+      errorMessage: null,
+      failureReason: null,
+      checkedAt: new Date("2026-05-08T07:00:00.000Z"),
+      sslExpiresAt: null,
+    };
+    mocks.dueMonitors = [buildMonitor({ status: "up", retries: 3 })];
+
+    await runCycleAndSendAlerts();
+
+    expect(mocks.appendMonitorCheck).toHaveBeenCalled();
+    expect(mocks.appendMonitorEvent).toHaveBeenCalled();
+    // The history lock and the fenced result update already confirm the lease.
+    expect(mocks.isMonitorLeaseActive).not.toHaveBeenCalled();
   });
 
   it("does not persist a completed probe when reset wins the history lock", async () => {

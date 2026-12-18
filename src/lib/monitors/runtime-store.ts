@@ -267,33 +267,35 @@ export async function getWorkerState() {
   return existing;
 }
 
+// The row exists after the first start, so the update runs first; the row is created only when the
+// update finds nothing. Reading it before every write doubled the queries on this hot row.
 export async function updateWorkerState(values: Partial<typeof workerState.$inferInsert>) {
-  await getWorkerState();
-
-  const [state] = await db
-    .update(workerState)
-    .set({
-      ...values,
-      updatedAt: new Date(),
-    })
-    .where(eq(workerState.id, WORKER_STATE_ID))
-    .returning();
-
-  return state;
+  return updateExistingWorkerState(() => ({ ...values, updatedAt: new Date() }));
 }
 
 export async function incrementWorkerCheckedCount(amount = 1) {
-  await getWorkerState();
-
   const increment = Math.max(0, amount);
+  return updateExistingWorkerState(() => ({
+    checkedCount: sql`${workerState.checkedCount} + ${increment}`,
+    updatedAt: new Date(),
+  }));
+}
+
+async function updateExistingWorkerState(
+  buildValues: () => Parameters<ReturnType<typeof db.update<typeof workerState>>["set"]>[0]
+) {
   const [state] = await db
     .update(workerState)
-    .set({
-      checkedCount: sql`${workerState.checkedCount} + ${increment}`,
-      updatedAt: new Date(),
-    })
+    .set(buildValues())
     .where(eq(workerState.id, WORKER_STATE_ID))
     .returning();
+  if (state) return state;
 
-  return state;
+  await getWorkerState();
+  const [created] = await db
+    .update(workerState)
+    .set(buildValues())
+    .where(eq(workerState.id, WORKER_STATE_ID))
+    .returning();
+  return created;
 }

@@ -7,12 +7,10 @@ import {
   appendOutageEvent as persistOutageEvent,
   appendMonitorDiagnostic,
   appendMonitorEvent,
-  incrementWorkerCheckedCount,
   getRecentMonitorEventMessage,
   isMonitorLeaseActive,
   recordMonitorResult,
   refreshMonitorUptime,
-  updateWorkerState,
   withMonitorClaimHistoryLock,
   type ClaimedMonitor,
 } from "@/lib/monitors/service";
@@ -34,6 +32,8 @@ const DAY_MS = 24 * 60 * 60 * 1_000;
 export type MonitorCycleResult = {
   finalStatus: "up" | "down" | "pending";
   latencyMs: number | null;
+  // Probes this cycle ran (a final confirmation adds one); the scheduler adds them to the worker total.
+  probeCount: number;
 };
 
 type MonitorResultUpdate = Parameters<typeof recordMonitorResult>[1];
@@ -76,11 +76,19 @@ export async function processClaimedMonitor(monitor: ClaimedMonitor): Promise<Mo
   });
   if (!probe) return null;
 
-  return withMonitorClaimHistoryLock(monitor.id, monitor.leaseToken, () => persistClaimedMonitorResult(
-    monitor,
-    probe,
-    { hadConfirmedOutage, previousStatus, previousStatusCode, threshold, verificationAttempt, wasVerifying }
-  ));
+  try {
+    return await withMonitorClaimHistoryLock(monitor.id, monitor.leaseToken, () => {
+      // The history lock has just verified this lease.
+      confirmMonitorClaim(monitor);
+      return persistClaimedMonitorResult(
+        monitor,
+        probe,
+        { hadConfirmedOutage, previousStatus, previousStatusCode, threshold, verificationAttempt, wasVerifying }
+      );
+    });
+  } finally {
+    forgetMonitorClaim(monitor);
+  }
 }
 
 async function persistClaimedMonitorResult(
@@ -139,6 +147,7 @@ async function persistClaimedMonitorResult(
   return {
     finalStatus: transition.checkStatus,
     latencyMs: probe.result.latencyMs,
+    probeCount: probe.executedProbeCount,
   };
 }
 
@@ -349,12 +358,8 @@ function defaultTransition(checkStatus: TransitionOutcome["checkStatus"]): Trans
 }
 
 async function recordCycleCheck(monitor: ClaimedMonitor, probe: ProbeSequence, checkStatus: TransitionOutcome["checkStatus"]) {
-  if (!(await isCurrentMonitorClaim(monitor))) {
-    return false;
-  }
-  await updateWorkerState({ heartbeatAt: new Date() });
-  if (!(await isCurrentMonitorClaim(monitor))) return false;
-  await incrementWorkerCheckedCount(probe.executedProbeCount);
+  // The worker heartbeat and checked count are written once per batch by the scheduler: writing them
+  // here made every check in every slot wait on the single worker_state row.
   if (!(await isCurrentMonitorClaim(monitor))) return false;
   await appendMonitorCheck({
     monitorId: monitor.id,
@@ -429,7 +434,7 @@ async function handleSlowResponse(monitor: ClaimedMonitor, result: CheckResult, 
   await appendDetailedEvent(monitor, result, "latency", message, rca, "up");
   if (!monitor.slowResponseAlertsEnabled || !hasEnteredSlowResponseState(monitor, result)) return;
   if (!(await isCurrentMonitorClaim(monitor))) return;
-  await queueMonitorNotification({
+  await queueClaimedNotification(monitor, {
     kind: "latency",
     message,
     monitor,
@@ -466,7 +471,7 @@ async function handleFailedCheck(
   await recordOutageTimeline(monitor, result, transition, message, diagnostic?.summary, outage?.id);
   if (transition.checkStatus !== "down") return false;
   if (!(await isCurrentMonitorClaim(monitor))) return false;
-  return queueMonitorNotification({
+  return queueClaimedNotification(monitor, {
     kind: "failure",
     message,
     monitor,
@@ -513,7 +518,7 @@ async function sendDowntimeReminderIfNeeded(
   if (!(await isCurrentMonitorClaim(monitor))) return;
   const message = buildDowntimeReminderMessage(monitor, result.checkedAt);
   if (!message) return;
-  await queueMonitorNotification({
+  await queueClaimedNotification(monitor, {
     kind: "downtime-reminder",
     message,
     monitor,
@@ -548,7 +553,7 @@ async function handleRecovery(monitor: ClaimedMonitor, result: CheckResult, rca:
     createdAt: result.checkedAt,
   });
   if (!(await isCurrentMonitorClaim(monitor))) return;
-  await queueMonitorNotification({
+  await queueClaimedNotification(monitor, {
     kind: "recovery",
     message,
     monitor,
@@ -570,7 +575,7 @@ async function handleStatusCodeChange(
   const message = `Status code changed from ${state.previousStatusCode} to ${result.statusCode}.`;
   await appendDetailedEvent(monitor, result, "status-change", message, rca, transition.checkStatus);
   if (!(await isCurrentMonitorClaim(monitor))) return;
-  await queueMonitorNotification({
+  await queueClaimedNotification(monitor, {
     kind: "status-change",
     message,
     monitor,
@@ -634,10 +639,6 @@ async function recordConfigurationFailure(
   }
 
   const rca = analyzeRootCause(result);
-  await updateWorkerState({ heartbeatAt: completedAt });
-  if (!(await isCurrentMonitorClaim(monitor))) return null;
-  await incrementWorkerCheckedCount(1);
-  if (!(await isCurrentMonitorClaim(monitor))) return null;
   await appendMonitorCheck({
     monitorId: monitor.id,
     userId: monitor.userId,
@@ -656,7 +657,7 @@ async function recordConfigurationFailure(
     "pending"
   );
 
-  return { finalStatus: "pending", latencyMs: result.latencyMs };
+  return { finalStatus: "pending", latencyMs: result.latencyMs, probeCount: 1 };
 }
 
 async function refreshMonitorUptimeSafely(monitor: Monitor, checkedAt: Date) {
@@ -728,7 +729,7 @@ async function retryTransitionNotification(
   }
 
   if (!(await isCurrentMonitorClaim(monitor))) return;
-  await queueMonitorNotification({
+  await queueClaimedNotification(monitor, {
     kind,
     message: transitionMessage,
     monitor,
@@ -820,14 +821,62 @@ function buildAttemptMetadata(result: Awaited<ReturnType<typeof checkMonitor>>, 
 async function recordActiveMonitorResult(monitor: Monitor, update: MonitorResultUpdate) {
   const recorded = await recordMonitorResult(monitor.id, update, monitor.leaseToken);
   if (!recorded) {
+    markMonitorClaimLost(monitor);
     return false;
   }
 
-  return isCurrentMonitorClaim(monitor);
+  // The update only matches while this lease is held, so it confirms the claim as well.
+  confirmMonitorClaim(monitor);
+  return true;
 }
 
-function isCurrentMonitorClaim(monitor: Pick<Monitor, "id" | "leaseToken">) {
-  return isMonitorLeaseActive(monitor.id, monitor.leaseToken);
+// Every write of a cycle is preceded by a lease check, so a monitor paused, edited or deleted mid-cycle
+// stops recording at once. Each check used to be its own query, more than a dozen per healthy check.
+// A confirmed lease is now trusted for a short window; a lost lease stays lost (a new claim gets a new
+// token), and a notification is only queued after a fresh check.
+const LEASE_RECONFIRM_MS = 1_000;
+const leaseConfirmations = new Map<string, { active: boolean; confirmedAt: number }>();
+
+type ClaimRef = Pick<Monitor, "id" | "leaseToken">;
+
+function claimKey(monitor: ClaimRef) {
+  // One claim query gives every monitor it claims the same token.
+  return `${monitor.id}:${monitor.leaseToken}`;
+}
+
+async function isCurrentMonitorClaim(monitor: ClaimRef, options: { fresh?: boolean } = {}) {
+  if (!monitor.leaseToken) return false;
+  const cached = leaseConfirmations.get(claimKey(monitor));
+  if (cached && !cached.active) return false;
+  if (cached && !options.fresh && Date.now() - cached.confirmedAt < LEASE_RECONFIRM_MS) return true;
+
+  const active = await isMonitorLeaseActive(monitor.id, monitor.leaseToken);
+  leaseConfirmations.set(claimKey(monitor), { active, confirmedAt: Date.now() });
+  return active;
+}
+
+function confirmMonitorClaim(monitor: ClaimRef) {
+  if (!monitor.leaseToken) return;
+  const cached = leaseConfirmations.get(claimKey(monitor));
+  if (cached && !cached.active) return;
+  leaseConfirmations.set(claimKey(monitor), { active: true, confirmedAt: Date.now() });
+}
+
+function markMonitorClaimLost(monitor: ClaimRef) {
+  if (!monitor.leaseToken) return;
+  leaseConfirmations.set(claimKey(monitor), { active: false, confirmedAt: Date.now() });
+}
+
+function forgetMonitorClaim(monitor: ClaimRef) {
+  leaseConfirmations.delete(claimKey(monitor));
+}
+
+async function queueClaimedNotification(
+  monitor: ClaimRef,
+  notification: Parameters<typeof queueMonitorNotification>[0]
+) {
+  if (!(await isCurrentMonitorClaim(monitor, { fresh: true }))) return false;
+  return queueMonitorNotification(notification);
 }
 
 function withVerificationTimeout(monitor: Monitor, verificationAttempt: number) {
@@ -913,7 +962,7 @@ async function sendSslExpiryWarning(
     return;
   }
 
-  await queueMonitorNotification({
+  await queueClaimedNotification(monitor, {
     kind: "ssl-expiry",
     message,
     monitor,
