@@ -148,6 +148,7 @@ const monitorInputObjectSchema = z
     slowResponseAlertsEnabled: z.boolean().default(true),
     expectedStatusCodes: expectedStatusCodesSchema,
     retries: z.coerce.number().int().min(2, "Consecutive failures required must be between 2 and 10.").max(10, "Consecutive failures required must be between 2 and 10."),
+    recoveryThreshold: z.coerce.number().int().min(1, "Consecutive successes required must be between 1 and 10.").max(10, "Consecutive successes required must be between 1 and 10.").default(1),
     method: methodSchema,
     tags: z.array(z.string().trim().min(1).max(40)).max(20),
     renotifyCount: z

@@ -78,6 +78,7 @@ function buildMonitor(overrides: Record<string, unknown> = {}) {
     intervalUnit: "dk",
     timeout: 10_000,
     retries: 3,
+    recoveryThreshold: 1,
     method: "GET",
     tags: ["production", "api"],
     notificationPref: "email",

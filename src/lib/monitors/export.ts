@@ -21,6 +21,7 @@ type MonitorExportSource = {
   intervalUnit: string;
   timeout: number;
   retries: number;
+  recoveryThreshold: number;
   method: string;
   tags: string[];
   notificationPref: string;
@@ -49,6 +50,7 @@ const MONITOR_EXPORT_COLUMNS = [
   { key: "interval", label: "Interval" },
   { key: "timeoutMs", label: "Timeout (ms)" },
   { key: "retries", label: "Retries" },
+  { key: "recoveryThreshold", label: "Recovery successes" },
   { key: "method", label: "Method" },
   { key: "tags", label: "Tags" },
   { key: "notificationChannel", label: "Notification channel" },
@@ -84,6 +86,7 @@ export function buildMonitorExportRows(
       interval: `${monitor.intervalValue} ${monitor.intervalUnit}`,
       timeoutMs: monitor.timeout,
       retries: monitor.retries,
+      recoveryThreshold: monitor.recoveryThreshold,
       method: monitor.method,
       tags: monitor.tags.join(", "),
       notificationChannel: monitor.notificationPref,

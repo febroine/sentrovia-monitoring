@@ -52,6 +52,8 @@ type TransitionOutcome = {
   checkStatus: "up" | "down" | "pending";
   failureEventMessage: string | null;
   outageConfirmedThisCycle: boolean;
+  // The check succeeded during an outage, but fewer times in a row than the recovery threshold.
+  recoveryPending?: { successCount: number; threshold: number };
 };
 
 type ProbeState = {
@@ -134,7 +136,7 @@ async function persistClaimedMonitorResult(
   if (!(await isCurrentMonitorClaim(monitor))) return null;
   await sendDowntimeReminderIfNeeded(monitor, probe.result, rca, transition, failureNotificationSent);
   if (!(await isCurrentMonitorClaim(monitor))) return null;
-  await handleRecovery(monitor, probe.result, rca, state.hadConfirmedOutage);
+  await handleRecovery(monitor, probe.result, rca, state.hadConfirmedOutage, transition);
   if (!(await isCurrentMonitorClaim(monitor))) return null;
   await handleStatusCodeChange(monitor, probe.result, rca, transition, {
     hadConfirmedOutage: state.hadConfirmedOutage,
@@ -142,7 +144,10 @@ async function persistClaimedMonitorResult(
   });
 
   if (!(await isCurrentMonitorClaim(monitor))) return null;
-  await retryTransitionNotifications(monitor, probe.result, rca);
+  // While a recovery is still being confirmed the service counts as down: no recovery alert, old or new.
+  if (!transition.recoveryPending) {
+    await retryTransitionNotifications(monitor, probe.result, rca);
+  }
 
   return {
     finalStatus: transition.checkStatus,
@@ -199,7 +204,7 @@ async function applyMonitorTransition(
   state: { hadConfirmedOutage: boolean; previousStatus: string; threshold: number; wasVerifying: boolean }
 ): Promise<TransitionOutcome | null> {
   if (probe.result.ok) {
-    return recordUpTransition(monitor, probe);
+    return recordUpTransition(monitor, probe, state.hadConfirmedOutage);
   }
   if (state.hadConfirmedOutage) {
     return recordExistingOutageTransition(monitor, probe);
@@ -210,8 +215,33 @@ async function applyMonitorTransition(
   return recordInitialFailureTransition(monitor, probe, rca, state.previousStatus, state.threshold);
 }
 
-async function recordUpTransition(monitor: ClaimedMonitor, probe: ProbeSequence) {
+async function recordUpTransition(monitor: ClaimedMonitor, probe: ProbeSequence, hadConfirmedOutage: boolean) {
   const { result } = probe;
+  const recoveryThreshold = Math.max(1, monitor.recoveryThreshold ?? 1);
+  const successCount = (monitor.recoverySuccessCount ?? 0) + 1;
+  if (hadConfirmedOutage && successCount < recoveryThreshold) {
+    // A flapping service must stay up for several checks before its outage closes and a recovery
+    // alert goes out. Until then the outage stays open and is rechecked as quickly as a failure.
+    const recorded = await recordActiveMonitorResult(monitor, {
+      status: "down",
+      statusCode: result.statusCode,
+      lastCheckedAt: result.checkedAt,
+      nextCheckAt: calculateVerificationCheckAt(monitor, result.checkedAt, probe.checkCompletedAt),
+      lastSuccessAt: monitor.lastSuccessAt,
+      lastFailureAt: monitor.lastFailureAt ?? result.checkedAt,
+      sslExpiresAt: result.sslExpiresAt,
+      lastErrorMessage: monitor.lastErrorMessage,
+      consecutiveFailures: monitor.consecutiveFailures,
+      verificationMode: false,
+      verificationFailureCount: 0,
+      recoverySuccessCount: successCount,
+      latencyMs: result.latencyMs,
+    });
+    return recorded
+      ? { ...defaultTransition("up"), recoveryPending: { successCount, threshold: recoveryThreshold } }
+      : null;
+  }
+
   const recorded = await recordActiveMonitorResult(monitor, {
     status: "up",
     statusCode: result.statusCode,
@@ -224,6 +254,7 @@ async function recordUpTransition(monitor: ClaimedMonitor, probe: ProbeSequence)
     consecutiveFailures: 0,
     verificationMode: false,
     verificationFailureCount: 0,
+    recoverySuccessCount: 0,
     latencyMs: result.latencyMs,
   });
   return recorded ? defaultTransition("up") : null;
@@ -243,6 +274,7 @@ async function recordExistingOutageTransition(monitor: ClaimedMonitor, probe: Pr
     consecutiveFailures: monitor.consecutiveFailures + 1,
     verificationMode: false,
     verificationFailureCount: 0,
+    recoverySuccessCount: 0,
     latencyMs: result.latencyMs,
   });
   return recorded
@@ -275,6 +307,7 @@ async function recordVerificationTransition(
     consecutiveFailures: verificationCount,
     verificationMode: !confirmedOutage,
     verificationFailureCount: confirmedOutage ? 0 : verificationCount,
+    recoverySuccessCount: 0,
     latencyMs: result.latencyMs,
   });
   if (!recorded) return null;
@@ -529,9 +562,27 @@ async function sendDowntimeReminderIfNeeded(
   });
 }
 
-async function handleRecovery(monitor: ClaimedMonitor, result: CheckResult, rca: RootCause, hadConfirmedOutage: boolean) {
+async function handleRecovery(
+  monitor: ClaimedMonitor,
+  result: CheckResult,
+  rca: RootCause,
+  hadConfirmedOutage: boolean,
+  transition: TransitionOutcome
+) {
   if (!result.ok || !hadConfirmedOutage) return;
   if (!(await isCurrentMonitorClaim(monitor))) return;
+  if (transition.recoveryPending) {
+    const { successCount, threshold } = transition.recoveryPending;
+    await appendDetailedEvent(
+      monitor,
+      result,
+      "recovery-pending",
+      `Service responded again; recovery is confirmed after ${threshold} successful checks in a row (${successCount}/${threshold}).`,
+      rca,
+      "down"
+    );
+    return;
+  }
   const message = "Service recovered and is responding again.";
   await appendDetailedEvent(monitor, result, "recovery", message, rca, "up");
   if (!(await isCurrentMonitorClaim(monitor))) return;

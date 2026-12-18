@@ -259,6 +259,7 @@ export function toMonitorPayload(record: MonitorRecord): MonitorPayload {
     slowResponseAlertsEnabled: record.slowResponseAlertsEnabled,
     expectedStatusCodes: record.expectedStatusCodes ?? "",
     retries: record.retries,
+    recoveryThreshold: record.recoveryThreshold,
     method: record.method,
     tags: record.tags,
     renotifyCount: record.renotifyCount,

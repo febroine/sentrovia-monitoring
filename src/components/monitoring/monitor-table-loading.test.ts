@@ -12,7 +12,7 @@ function renderTable(loading: boolean, populated = true) {
     lastCheckedAt: null, nextCheckAt: null, latencyMs: null,
     pausedUntil: null, verificationMode: false,
     isFavorite: false, isCritical: false, lastSuccessAt: null, lastFailureAt: null,
-    sslExpiresAt: null, lastErrorMessage: null, consecutiveFailures: 0, verificationFailureCount: 0,
+    sslExpiresAt: null, lastErrorMessage: null, consecutiveFailures: 0, verificationFailureCount: 0, recoverySuccessCount: 0,
   };
   const noop = () => {};
   const props: ComponentProps<typeof MonitorTable> = {

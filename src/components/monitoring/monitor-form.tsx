@@ -40,6 +40,7 @@ const FIELD_LOCATIONS: Record<string, { tab: MonitorFormTab; label?: string }> =
   timeout: { tab: "check", label: "Hard failure timeout" },
   slowResponseThresholdMs: { tab: "check", label: "Slow response threshold" },
   retries: { tab: "check", label: "Consecutive failures required" },
+  recoveryThreshold: { tab: "check", label: "Consecutive successes to recover" },
   renotifyCount: { tab: "check", label: "Re-notify" },
   method: { tab: "check", label: "HTTP method" },
   ipFamily: { tab: "check", label: "IP family" },

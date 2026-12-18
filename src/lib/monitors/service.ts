@@ -332,6 +332,7 @@ export async function buildMonitorForTest(
       consecutiveFailures: 0,
       verificationMode: false,
       verificationFailureCount: 0,
+      recoverySuccessCount: 0,
       latencyMs: null,
       isFavorite: false,
       isCritical: false,
@@ -585,6 +586,7 @@ export async function updateMonitorPause(
         consecutiveFailures: 0,
         verificationMode: false,
         verificationFailureCount: 0,
+        recoverySuccessCount: 0,
         latencyMs: null,
         updatedAt: now,
       })
@@ -832,6 +834,7 @@ function buildBulkEditableMonitorValues(
     intervalUnit: input.intervalUnit,
     timeout: input.timeout,
     retries: input.retries,
+    recoveryThreshold: input.recoveryThreshold,
     tags: input.tags,
     renotifyCount: input.renotifyCount,
     telegramTemplate: input.telegramTemplate,
@@ -1089,6 +1092,7 @@ export function buildRestoredMonitorState() {
     consecutiveFailures: 0,
     verificationMode: false,
     verificationFailureCount: 0,
+    recoverySuccessCount: 0,
     latencyMs: null,
     leaseToken: null,
     leaseExpiresAt: null,
@@ -1300,6 +1304,7 @@ function buildActiveStateUpdate(wasActive: boolean, isActive: boolean, now: Date
     consecutiveFailures: 0,
     verificationMode: false,
     verificationFailureCount: 0,
+    recoverySuccessCount: 0,
     latencyMs: null,
   };
 }
@@ -1414,6 +1419,7 @@ function buildCommonMonitorValues(
     intervalUnit: input.intervalUnit,
     timeout: input.timeout,
     retries: input.retries,
+    recoveryThreshold: input.recoveryThreshold,
     tags: input.tags,
     renotifyCount: input.renotifyCount,
     telegramTemplate: input.telegramTemplate,

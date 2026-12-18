@@ -21,7 +21,7 @@ const DEFAULT_MAPPING = [
   "dnsRecordType=dnsRecordType", "dnsServer=dnsServer", "dnsExpectedValues=dnsExpectedValues", "dnsMatchMode=dnsMatchMode",
   "company=company", "intervalValue=intervalValue", "intervalUnit=intervalUnit", "timeout=timeout",
   "slowResponseThresholdMs=slowResponseThresholdMs", "slowResponseAlertsEnabled=slowResponseAlertsEnabled",
-  "expectedStatusCodes=expectedStatusCodes", "retries=retries", "method=method", "tags=tags",
+  "expectedStatusCodes=expectedStatusCodes", "retries=retries", "recoveryThreshold=recoveryThreshold", "method=method", "tags=tags",
   "notificationPref=notificationPref", "notificationLanguage=notificationLanguage", "notifEmail=notifEmail",
   "telegramChatId=telegramChatId", "maxRedirects=maxRedirects", "ipFamily=ipFamily",
   "checkSslExpiry=checkSslExpiry", "ignoreSslErrors=ignoreSslErrors", "cacheBuster=cacheBuster",

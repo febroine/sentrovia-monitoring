@@ -651,6 +651,9 @@ function getStatusDescription(monitor: MonitorRecord) {
   if (monitor.verificationMode) return `Verification pending · ${monitor.verificationFailureCount}/${Math.max(1, monitor.retries)}`;
   if (isSlowMonitor(monitor)) return "Online but above the configured latency threshold";
   if (monitor.status === "up") return "Online";
+  if (monitor.status === "down" && monitor.recoverySuccessCount > 0) {
+    return `Recovering · ${monitor.recoverySuccessCount}/${Math.max(1, monitor.recoveryThreshold)} successful checks`;
+  }
   if (monitor.status === "down") return monitor.statusCode ? `Offline · HTTP ${monitor.statusCode}` : "Offline";
   return "Pending first check";
 }

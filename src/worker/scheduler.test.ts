@@ -462,6 +462,110 @@ describe("monitoring scheduler verification flow", () => {
     );
   });
 
+  it("keeps an outage open until the recovery threshold of successful checks is reached", async () => {
+    mocks.checkResult = {
+      ok: true,
+      status: "up",
+      statusCode: 200,
+      latencyMs: 95,
+      errorMessage: null,
+      failureReason: null,
+      checkedAt: new Date("2026-05-08T07:00:00.000Z"),
+      sslExpiresAt: null,
+    };
+    mocks.dueMonitors = [
+      buildMonitor({
+        status: "down",
+        statusCode: 500,
+        recoveryThreshold: 3,
+        recoverySuccessCount: 1,
+        consecutiveFailures: 4,
+        lastFailureAt: new Date("2026-05-08T06:55:00.000Z"),
+      }),
+    ];
+
+    await runCycleAndSendAlerts();
+
+    expect(mocks.recordMonitorResult).toHaveBeenCalledWith(
+      "monitor-1",
+      expect.objectContaining({
+        status: "down",
+        recoverySuccessCount: 2,
+        consecutiveFailures: 4,
+        lastFailureAt: new Date("2026-05-08T06:55:00.000Z"),
+        nextCheckAt: new Date("2026-05-08T07:01:00.000Z"),
+      }),
+      "lease-1"
+    );
+    expect(mocks.appendMonitorCheck).toHaveBeenCalledWith(expect.objectContaining({ status: "up" }));
+    expect(mocks.appendMonitorEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ eventType: "recovery-pending", status: "down" })
+    );
+    expect(mocks.resolveOutage).not.toHaveBeenCalled();
+    expect(mocks.sendMonitorNotifications).not.toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "recovery" })
+    );
+  });
+
+  it("closes the outage and sends recovery on the success that reaches the threshold", async () => {
+    mocks.checkResult = {
+      ok: true,
+      status: "up",
+      statusCode: 200,
+      latencyMs: 95,
+      errorMessage: null,
+      failureReason: null,
+      checkedAt: new Date("2026-05-08T07:00:00.000Z"),
+      sslExpiresAt: null,
+    };
+    mocks.dueMonitors = [
+      buildMonitor({
+        status: "down",
+        statusCode: 500,
+        recoveryThreshold: 3,
+        recoverySuccessCount: 2,
+        lastFailureAt: new Date("2026-05-08T06:55:00.000Z"),
+      }),
+    ];
+    mocks.sendMonitorNotifications.mockResolvedValue(true);
+
+    await runCycleAndSendAlerts();
+
+    expect(mocks.recordMonitorResult).toHaveBeenCalledWith(
+      "monitor-1",
+      expect.objectContaining({ status: "up", recoverySuccessCount: 0 }),
+      "lease-1"
+    );
+    expect(mocks.resolveOutage).toHaveBeenCalled();
+    expect(mocks.sendMonitorNotifications).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "recovery" })
+    );
+  });
+
+  it("restarts the recovery count when the service fails again during recovery", async () => {
+    mocks.dueMonitors = [
+      buildMonitor({
+        status: "down",
+        retries: 1,
+        recoveryThreshold: 3,
+        recoverySuccessCount: 2,
+        consecutiveFailures: 4,
+        lastFailureAt: new Date("2026-05-08T06:55:00.000Z"),
+      }),
+    ];
+
+    await runCycleAndSendAlerts();
+
+    expect(mocks.recordMonitorResult).toHaveBeenCalledWith(
+      "monitor-1",
+      expect.objectContaining({ status: "down", recoverySuccessCount: 0 }),
+      "lease-1"
+    );
+    expect(mocks.sendMonitorNotifications).not.toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "recovery" })
+    );
+  });
+
   it("retries a failed recovery notification on a later successful check", async () => {
     mocks.checkResult = {
       ok: true,
@@ -1992,6 +2096,7 @@ function buildMonitor(overrides: Partial<Monitor> = {}): Monitor {
     consecutiveFailures: 0,
     verificationMode: false,
     verificationFailureCount: 0,
+    recoverySuccessCount: 0,
     latencyMs: 100,
     notificationPref: "none",
     notificationLanguage: "default",
@@ -2008,6 +2113,7 @@ function buildMonitor(overrides: Partial<Monitor> = {}): Monitor {
     slowResponseAlertsEnabled: true,
     expectedStatusCodes: null,
     retries: 3,
+    recoveryThreshold: 1,
     method: "GET",
     databaseSsl: true,
     databaseTlsVerify: true,

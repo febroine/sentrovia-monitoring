@@ -489,6 +489,18 @@ export function CheckMonitorSettings({
             onValueChange={(value) => onFieldChange("retries", value)}
           />
         </Field>
+        <Field label="Consecutive successes to recover">
+          <NumberInput
+            aria-label="Consecutive successes to recover"
+            min={1}
+            max={10}
+            value={values.recoveryThreshold}
+            onValueChange={(value) => onFieldChange("recoveryThreshold", value)}
+          />
+          <p className="text-[11px] text-muted-foreground">
+            Successful checks in a row before an outage closes and the recovery alert is sent. Raise it for a service that flaps.
+          </p>
+        </Field>
         <Field label="Re-notify">
           <Select
             value={values.renotifyCount ? String(values.renotifyCount) : "disabled"}

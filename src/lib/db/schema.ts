@@ -398,6 +398,10 @@ export const monitors = pgTable("monitors", {
   slowResponseAlertsEnabled: boolean("slow_response_alerts_enabled").default(true).notNull(),
   expectedStatusCodes: varchar("expected_status_codes", { length: 500 }),
   retries: integer("retries").default(3).notNull(),
+  // Successful checks in a row needed to close a confirmed outage; 1 closes it on the first success.
+  recoveryThreshold: integer("recovery_threshold").default(1).notNull(),
+  // Successes counted toward recoveryThreshold during the current outage.
+  recoverySuccessCount: integer("recovery_success_count").default(0).notNull(),
   method: varchar("method", { length: 10 }).default("GET").notNull(),
   databaseSsl: boolean("database_ssl").default(true).notNull(),
   databaseTlsVerify: boolean("database_tls_verify").default(true).notNull(),

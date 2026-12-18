@@ -14,6 +14,17 @@ describe("monitor input schema", () => {
     expect(parsed.notifEmail).toBe("ops@example.com, noc@example.com");
   });
 
+  it("closes an outage on the first success unless a recovery threshold is given", () => {
+    const base = { ...DEFAULT_MONITOR_FORM, name: "Public API", url: "https://api.example.com" };
+    const withoutThreshold: Partial<typeof base> = { ...base };
+    delete withoutThreshold.recoveryThreshold;
+
+    expect(monitorInputSchema.parse(withoutThreshold).recoveryThreshold).toBe(1);
+    expect(monitorInputSchema.parse({ ...base, recoveryThreshold: 3 }).recoveryThreshold).toBe(3);
+    expect(monitorInputSchema.safeParse({ ...base, recoveryThreshold: 0 }).success).toBe(false);
+    expect(monitorInputSchema.safeParse({ ...base, recoveryThreshold: 11 }).success).toBe(false);
+  });
+
   it("rejects invalid recipients in a multi-recipient notification list", () => {
     const parsed = monitorInputSchema.safeParse({
       ...DEFAULT_MONITOR_FORM,

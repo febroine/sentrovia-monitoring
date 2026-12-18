@@ -70,6 +70,7 @@ export interface MonitorRecord {
   consecutiveFailures: number;
   verificationMode: boolean;
   verificationFailureCount: number;
+  recoverySuccessCount: number;
   latencyMs: number | null;
   notificationPref: NotificationPref;
   notificationLanguage: MonitorNotificationLanguage;
@@ -83,6 +84,7 @@ export interface MonitorRecord {
   slowResponseAlertsEnabled: boolean;
   expectedStatusCodes: string | null;
   retries: number;
+  recoveryThreshold: number;
   method: HttpMethod;
   tags: string[];
   renotifyCount: number | null;
@@ -339,6 +341,7 @@ export interface MonitorPayload {
   slowResponseAlertsEnabled: boolean;
   expectedStatusCodes: string;
   retries: number;
+  recoveryThreshold: number;
   method: HttpMethod;
   tags: string[];
   renotifyCount: number | null;
@@ -441,6 +444,7 @@ export const DEFAULT_MONITOR_FORM: MonitorPayload = {
   slowResponseAlertsEnabled: true,
   expectedStatusCodes: "",
   retries: 3,
+  recoveryThreshold: 1,
   method: "GET",
   tags: [],
   renotifyCount: null,

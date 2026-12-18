@@ -73,6 +73,7 @@ const NUMBER_FIELDS = [
   "intervalValue",
   "timeout",
   "retries",
+  "recoveryThreshold",
   "maxRedirects",
   "responseMaxLength",
 ] as const;

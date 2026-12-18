@@ -426,6 +426,7 @@ export async function recordMonitorResult(
     consecutiveFailures: number;
     verificationMode: boolean;
     verificationFailureCount: number;
+    recoverySuccessCount?: number;
     latencyMs?: number | null;
   },
   expectedLeaseToken?: string | null
