@@ -26,7 +26,7 @@ import {
   resolveMonitorNetworkTargetWithTimeout,
 } from "@/lib/security/public-network-target";
 import { classifyFailureMessage, formatTimeoutDuration } from "@/worker/failure-reasons";
-import type { CheckResult } from "@/worker/types";
+import type { CheckResult, CheckTimings } from "@/worker/types";
 
 interface HttpResponseSnapshot {
   statusCode: number;
@@ -72,6 +72,7 @@ export async function checkHttpMonitor(
       failureReason: result.failureReason,
       sslExpiresAt: response.sslExpiresAt,
       evidence: result.ok ? null : buildFailureEvidence(recorder, "response", result.errorMessage),
+      timings: readFinalHopTimings(recorder),
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Request failed";
@@ -91,6 +92,7 @@ export async function checkHttpMonitor(
         failureReason,
         sslExpiresAt: null,
         evidence: buildFailureEvidence(recorder, recorder.stage, errorMessage),
+        timings: readFinalHopTimings(recorder),
       }),
       // Reading the rejected certificate is not part of the check's response time.
       latencyMs,
@@ -683,6 +685,15 @@ function toNodeFamily(ipFamily: Monitor["ipFamily"]) {
   }
 
   return undefined;
+}
+
+// The final request is the page that was checked; earlier hops were redirects to it.
+export function readFinalHopTimings(recorder: Pick<EvidenceRecorder, "hops">): CheckTimings | null {
+  const finalHop = recorder.hops[recorder.hops.length - 1];
+  if (!finalHop) return null;
+  const { dnsMs, connectMs, tlsMs, firstByteMs } = finalHop.timings;
+  if (dnsMs === null && connectMs === null && tlsMs === null && firstByteMs === null) return null;
+  return { dnsMs, connectMs, tlsMs, firstByteMs };
 }
 
 function buildCheckResult(

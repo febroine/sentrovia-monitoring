@@ -16,6 +16,15 @@ export type CheckFailureReason =
   | "database"
   | "configuration";
 
+// How long each step of an HTTP check's final request took (after any redirects). A step that did not
+// happen, such as TLS on plain HTTP, is null.
+export type CheckTimings = {
+  dnsMs: number | null;
+  connectMs: number | null;
+  tlsMs: number | null;
+  firstByteMs: number | null;
+};
+
 export interface CheckResult {
   ok: boolean;
   status: "up" | "down";
@@ -27,6 +36,7 @@ export interface CheckResult {
   sslExpiresAt: Date | null;
   // What a failed HTTP check saw; only set on failures.
   evidence?: FailureEvidence | null;
+  timings?: CheckTimings | null;
 }
 
 export interface NotificationContext {

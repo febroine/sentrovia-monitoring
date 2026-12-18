@@ -521,6 +521,11 @@ export const monitorChecks = pgTable("monitor_checks", {
   status: varchar("status", { length: 16 }).notNull(),
   statusCode: integer("status_code"),
   latencyMs: integer("latency_ms"),
+  // Steps of an HTTP check's final request; null for other check types and steps that did not happen.
+  dnsMs: integer("dns_ms"),
+  connectMs: integer("connect_ms"),
+  tlsMs: integer("tls_ms"),
+  firstByteMs: integer("first_byte_ms"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, (table) => [
   index("monitor_checks_workspace_created_idx").on(table.workspaceId, table.createdAt),

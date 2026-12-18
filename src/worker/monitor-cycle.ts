@@ -400,6 +400,7 @@ async function recordCycleCheck(monitor: ClaimedMonitor, probe: ProbeSequence, c
     status: checkStatus,
     statusCode: probe.result.statusCode,
     latencyMs: probe.result.latencyMs,
+    timings: probe.result.timings ?? null,
     createdAt: probe.result.checkedAt,
     // A check that failed but was not counted as down (e.g. recovered in final confirmation) has
     // nothing to explain.

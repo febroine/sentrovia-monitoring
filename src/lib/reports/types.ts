@@ -139,6 +139,9 @@ export interface GeneratedReport {
     url: string;
     averageLatencyMs: number;
     checks: number;
+    // Where an HTTP monitor's time went on successful checks; absent for other check types and for
+    // reports generated before the steps were recorded.
+    phases?: ReportLatencyPhases | null;
   }>;
   failingMonitors: Array<{
     monitorId: string;
@@ -184,3 +187,11 @@ export interface GeneratedReport {
     observedMs: number;
   }>;
 }
+
+export type ReportLatencyPhase = "dns" | "connect" | "tls" | "firstByte";
+
+export type ReportLatencyPhases = {
+  samples: number;
+  averageMs: Record<ReportLatencyPhase, number | null>;
+  p95Ms: Record<ReportLatencyPhase, number | null>;
+};

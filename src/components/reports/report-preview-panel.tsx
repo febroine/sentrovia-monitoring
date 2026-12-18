@@ -22,6 +22,7 @@ import {
   formatReportUptime,
   formatReportUptimeNote,
 } from "@/lib/reports/metrics";
+import { describeLatencyPhases } from "@/lib/reports/latency-phases";
 import type { GeneratedReport } from "@/lib/reports/types";
 import { formatPanelDateTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
@@ -164,10 +165,35 @@ function LatencyWatchlistCard({ report }: { report: GeneratedReport }) {
               <p className="text-sm font-medium [overflow-wrap:anywhere]">{monitor.url}</p>
               <span className="text-xs font-medium text-muted-foreground">{monitor.averageLatencyMs}ms avg</span>
             </div>
+            <LatencyPhaseBreakdown phases={monitor.phases} />
           </div>
         ))}
       </div>
     </section>
+  );
+}
+
+function LatencyPhaseBreakdown({ phases }: { phases: GeneratedReport["slowMonitors"][number]["phases"] }) {
+  const description = describeLatencyPhases(phases);
+  if (!description) return null;
+
+  return (
+    <div className="mt-2 grid gap-1">
+      <p className="text-xs text-muted-foreground">
+        Most time in <span className="font-medium text-foreground">{description.slowest.label.toLowerCase()}</span>
+        {" "}({description.slowest.averageMs}ms avg{description.slowest.p95Ms !== null ? `, ${description.slowest.p95Ms}ms p95` : ""}).
+      </p>
+      <dl className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+        {description.rows.map((row) => (
+          <div key={row.phase} className="flex gap-1">
+            <dt>{row.label}</dt>
+            <dd className="font-mono tabular-nums">
+              {row.averageMs}ms{row.p95Ms !== null ? ` / ${row.p95Ms}ms p95` : ""}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
   );
 }
 

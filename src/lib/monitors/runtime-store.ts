@@ -135,6 +135,7 @@ export async function appendMonitorCheck(input: {
   status: "up" | "down" | "pending";
   statusCode?: number | null;
   latencyMs?: number | null;
+  timings?: { dnsMs: number | null; connectMs: number | null; tlsMs: number | null; firstByteMs: number | null } | null;
   createdAt: Date;
   evidence?: FailureEvidence | null;
   // The first failing check after a healthy one starts a new failure; its details are always kept.
@@ -150,6 +151,10 @@ export async function appendMonitorCheck(input: {
     status: input.status,
     statusCode: input.statusCode ?? null,
     latencyMs: input.latencyMs ?? null,
+    dnsMs: toStoredMs(input.timings?.dnsMs),
+    connectMs: toStoredMs(input.timings?.connectMs),
+    tlsMs: toStoredMs(input.timings?.tlsMs),
+    firstByteMs: toStoredMs(input.timings?.firstByteMs),
     createdAt: input.createdAt,
   });
 
@@ -162,6 +167,11 @@ export async function appendMonitorCheck(input: {
       createdAt: input.createdAt,
     });
   }
+}
+
+// Integer column: a missing or impossible value is stored as unknown.
+function toStoredMs(value: number | null | undefined) {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.min(Math.round(value), 2_147_483_647) : null;
 }
 
 // A long outage fails the same way every minute; repeating identical details would grow the history

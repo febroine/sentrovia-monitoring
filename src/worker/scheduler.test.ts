@@ -14,6 +14,7 @@ type CheckResult = {
   checkedAt: Date;
   sslExpiresAt: Date | null;
   evidence?: unknown;
+  timings?: { dnsMs: number | null; connectMs: number | null; tlsMs: number | null; firstByteMs: number | null } | null;
 };
 
 const mocks = vi.hoisted(() => ({
@@ -1720,6 +1721,28 @@ describe("monitoring scheduler verification flow", () => {
       mocks.appendMonitorCheck.mockReset();
       vi.useRealTimers();
     }
+  });
+
+  it("stores the request step timings with each check", async () => {
+    mocks.checkResult = {
+      ok: true,
+      status: "up",
+      statusCode: 200,
+      latencyMs: 80,
+      errorMessage: null,
+      failureReason: null,
+      checkedAt: new Date("2026-05-08T07:00:00.000Z"),
+      sslExpiresAt: null,
+      timings: { dnsMs: 4, connectMs: 11, tlsMs: 20, firstByteMs: 40 },
+    };
+    mocks.dueMonitors = [buildMonitor({ status: "up" })];
+
+    await runCycleAndSendAlerts();
+
+    expect(mocks.appendMonitorCheck).toHaveBeenCalledWith(expect.objectContaining({
+      status: "up",
+      timings: { dnsMs: 4, connectMs: 11, tlsMs: 20, firstByteMs: 40 },
+    }));
   });
 
   it("checks a healthy monitor's lease without a query per write", async () => {

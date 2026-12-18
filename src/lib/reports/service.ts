@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { and, asc, desc, eq, exists, gt, gte, inArray, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, exists, gt, gte, inArray, isNull, lt, lte, ne, or, sql, type AnyColumn } from "drizzle-orm";
 import { AuthError } from "@/lib/auth/errors";
 import { getCompanyById } from "@/lib/companies/service";
 import { buildReportComparison, previousReportPeriod } from "@/lib/reports/comparison";
@@ -18,6 +18,8 @@ import { getSettings } from "@/lib/settings/service";
 import type {
   GeneratedReport,
   ReportCadence,
+  ReportLatencyPhase,
+  ReportLatencyPhases,
   ReportPreviewInput,
   ReportScheduleInput,
   ReportScheduleRecord,
@@ -80,8 +82,9 @@ type ReportCheckAggregate = {
   averageLatencyMs: number;
   p95LatencyMs: number;
   lastFailureAt: Date | null;
+  phases: ReportLatencyPhases | null;
 };
-type ReportCheckSummary = Omit<ReportCheckAggregate, "monitorId" | "lastFailureAt">;
+type ReportCheckSummary = Omit<ReportCheckAggregate, "monitorId" | "lastFailureAt" | "phases">;
 type ReportDailyMetric = {
   date: string;
   totalChecks: number;
@@ -763,6 +766,7 @@ async function loadReportMetrics(
           averageLatencyMs: sql<number>`coalesce(round(avg(${monitorChecks.latencyMs}) filter (where ${monitorChecks.status} in ('up', 'down'))), 0)::integer`,
           p95LatencyMs: sql<number>`coalesce(round(percentile_cont(0.95) within group (order by ${monitorChecks.latencyMs}) filter (where ${monitorChecks.status} in ('up', 'down'))), 0)::integer`,
           lastFailureAt: sql<Date | null>`max(${monitorChecks.createdAt}) filter (where ${monitorChecks.status} = 'down')`,
+          ...latencyPhaseSelection(),
         })
         .from(monitorChecks)
         .where(checkWhere)
@@ -872,7 +876,7 @@ function formatDateKey(value: Date, timeZone: string) {
   return `${values.year}-${values.month}-${values.day}`;
 }
 
-function toCheckAggregate(row: Record<keyof ReportCheckAggregate, unknown>): ReportCheckAggregate {
+function toCheckAggregate(row: Record<Exclude<keyof ReportCheckAggregate, "phases">, unknown> & Record<string, unknown>): ReportCheckAggregate {
   return {
     monitorId: String(row.monitorId),
     totalChecks: Number(row.totalChecks),
@@ -883,6 +887,41 @@ function toCheckAggregate(row: Record<keyof ReportCheckAggregate, unknown>): Rep
     averageLatencyMs: Number(row.averageLatencyMs),
     p95LatencyMs: Number(row.p95LatencyMs),
     lastFailureAt: row.lastFailureAt instanceof Date ? row.lastFailureAt : null,
+    phases: toLatencyPhases(row),
+  };
+}
+
+const LATENCY_PHASE_COLUMNS: Record<ReportLatencyPhase, AnyColumn> = {
+  dns: monitorChecks.dnsMs,
+  connect: monitorChecks.connectMs,
+  tls: monitorChecks.tlsMs,
+  firstByte: monitorChecks.firstByteMs,
+};
+const LATENCY_PHASES = Object.keys(LATENCY_PHASE_COLUMNS) as ReportLatencyPhase[];
+
+// Successful checks only: a failed check stops part-way and would pull the averages toward zero.
+function latencyPhaseSelection() {
+  const healthy = sql`${monitorChecks.status} = 'up'`;
+  return {
+    phaseSamples: sql<number>`count(*) filter (where ${healthy} and ${monitorChecks.firstByteMs} is not null)::integer`,
+    ...Object.fromEntries(LATENCY_PHASES.flatMap((phase) => {
+      const column = LATENCY_PHASE_COLUMNS[phase];
+      return [
+        [`${phase}AverageMs`, sql<number | null>`round(avg(${column}) filter (where ${healthy}))::integer`],
+        [`${phase}P95Ms`, sql<number | null>`round(percentile_cont(0.95) within group (order by ${column}) filter (where ${healthy}))::integer`],
+      ];
+    })),
+  };
+}
+
+function toLatencyPhases(row: Record<string, unknown>): ReportLatencyPhases | null {
+  const samples = Number(row.phaseSamples ?? 0);
+  if (!Number.isFinite(samples) || samples <= 0) return null;
+  const read = (value: unknown) => (value === null || value === undefined ? null : Number(value));
+  return {
+    samples,
+    averageMs: Object.fromEntries(LATENCY_PHASES.map((phase) => [phase, read(row[`${phase}AverageMs`])])) as ReportLatencyPhases["averageMs"],
+    p95Ms: Object.fromEntries(LATENCY_PHASES.map((phase) => [phase, read(row[`${phase}P95Ms`])])) as ReportLatencyPhases["p95Ms"],
   };
 }
 
@@ -975,6 +1014,7 @@ function buildSlowMonitorSummary(
         url: sanitizeMonitorUrlForDisplay(monitor.url),
         averageLatencyMs: aggregate?.averageLatencyMs ?? 0,
         checks: aggregate?.latencySamples ?? 0,
+        phases: aggregate?.phases ?? null,
       };
     })
     .filter((item) => item.checks > 0)

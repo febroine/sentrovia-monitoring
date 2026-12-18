@@ -250,6 +250,25 @@ describe("http monitor checks", () => {
     expect(result.errorMessage).toBe("Service returned HTTP 500.");
   });
 
+  it("returns how long each step of a successful request took", async () => {
+    const server = await createServer((_, response) => {
+      response.writeHead(200, { "Content-Type": "text/plain" });
+      response.end("ok");
+    });
+
+    const result = await checkHttpMonitor(
+      buildHttpMonitor({ url: `http://127.0.0.1:${resolveServerPort(server)}/timed` })
+    );
+
+    expect(result.ok).toBe(true);
+    expect(result.timings).toEqual({
+      dnsMs: expect.any(Number),
+      connectMs: expect.any(Number),
+      tlsMs: null,
+      firstByteMs: expect.any(Number),
+    });
+  });
+
   it("finds a keyword beyond the response length kept as evidence", async () => {
     const server = await createServer((_, response) => {
       response.writeHead(200, { "Content-Type": "text/html" });
