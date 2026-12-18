@@ -70,7 +70,10 @@ function useReportsCatalog(setMessage: Setter<Notice>) {
     }
   }, [setMessage]);
 
-  useEffect(() => void refreshPage(), [refreshPage]);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- first load on mount: the loading flag already starts true, and the rest of the state is set after the request resolves.
+    void refreshPage();
+  }, [refreshPage]);
   return { companies, loading, refreshPage, schedules, setSchedules };
 }
 

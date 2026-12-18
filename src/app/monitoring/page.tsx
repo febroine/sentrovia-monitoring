@@ -120,6 +120,16 @@ export default function MonitoringPage() {
   const [visibleColumns, setVisibleColumns] = useState<MonitorOptionalColumn[]>(DEFAULT_MONITOR_COLUMNS);
   const [preferencesLoadedFor, setPreferencesLoadedFor] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  // A selection belongs to one view of the table: changing the filters, sort or page clears it.
+  const selectionViewKey = JSON.stringify([companyFilter, direction, page, pageSize, search, sort, statusFilter]);
+  const [selectionView, setSelectionView] = useState(selectionViewKey);
+  if (selectionView !== selectionViewKey) {
+    setSelectionView(selectionViewKey);
+    setSelectedIds(new Set());
+  }
+  if (page > pagination.totalPages) {
+    setPage(pagination.totalPages);
+  }
   const [createOpen, setCreateOpen] = useState(false);
   const { setDirty: setMonitorFormDirty, guardClose: guardMonitorFormClose, confirmDialog: monitorFormDiscardDialog } = useUnsavedChangesGuard();
   const [toolsOpen, setToolsOpen] = useState(false);
@@ -172,14 +182,16 @@ export default function MonitoringPage() {
   const canManageMonitors = workspaceSettings
     ? hasPermission(workspaceSettings.profile.role, "monitors.manage")
     : false;
-  const preferenceKey = workspaceSettings?.profile.email
-    ? `sentrovia:monitor-table:${workspaceSettings.profile.email.toLowerCase()}`
-    : null;
+  const preferenceKey = buildMonitorTablePreferenceKey(workspaceSettings);
 
-  useEffect(() => {
-    if (!preferenceKey || preferencesLoadedFor === preferenceKey) return;
+  // Restores this user's table layout once their settings arrive, so the saved columns, page size
+  // and sort apply before the preferences are written back.
+  const preferencesAppliedForRef = useRef<string | null>(null);
+  const applyStoredTablePreferences = useCallback((key: string | null) => {
+    if (!key || preferencesAppliedForRef.current === key) return;
+    preferencesAppliedForRef.current = key;
     try {
-      const preferences = parseMonitorTablePreferences(window.localStorage.getItem(preferenceKey));
+      const preferences = parseMonitorTablePreferences(window.localStorage.getItem(key));
       if (preferences) {
         setVisibleColumns(preferences.columns);
         setPageSize(preferences.pageSize as (typeof PAGE_SIZE_OPTIONS)[number]);
@@ -194,8 +206,8 @@ export default function MonitoringPage() {
     } catch {
       // Browser storage can be unavailable; the table remains usable with defaults.
     }
-    setPreferencesLoadedFor(preferenceKey);
-  }, [preferenceKey, preferencesLoadedFor]);
+    setPreferencesLoadedFor(key);
+  }, []);
 
   useEffect(() => {
     if (!preferenceKey || preferencesLoadedFor !== preferenceKey) return;
@@ -260,12 +272,13 @@ export default function MonitoringPage() {
       ({ companies: nextCompanies, settings }) => {
         setCompanies(nextCompanies);
         setWorkspaceSettings(settings);
+        applyStoredTablePreferences(buildMonitorTablePreferenceKey(settings));
         setSettingsStatus(settings ? "ready" : "failed");
         setSavedEmails(settings?.notifications.savedEmailRecipients ?? []);
         setDefaultForm(buildDefaultMonitorForm(settings));
       }
     );
-  }, []);
+  }, [applyStoredTablePreferences]);
 
   const loadMonitorHistory = useCallback(async (monitorId: string, at?: string) => {
     const snapshot = await historyRequestsRef.current.run(
@@ -375,15 +388,6 @@ export default function MonitoringPage() {
     queueMicrotask(() => void loadSupportingData());
   }, [loadSupportingData]);
 
-  useEffect(() => {
-    if (page > pagination.totalPages) {
-      setPage(pagination.totalPages);
-    }
-  }, [page, pagination.totalPages]);
-
-  useEffect(() => {
-    setSelectedIds(new Set());
-  }, [companyFilter, direction, page, pageSize, search, sort, statusFilter]);
 
   useEffect(() => {
     if (!bulkProgress) {
@@ -1533,4 +1537,9 @@ function formatTagAction(action: "add" | "remove" | "replace") {
   if (action === "add") return "Tag addition";
   if (action === "remove") return "Tag removal";
   return "Tag replacement";
+}
+
+function buildMonitorTablePreferenceKey(settings: SettingsPayload | null) {
+  const email = settings?.profile.email;
+  return email ? `sentrovia:monitor-table:${email.toLowerCase()}` : null;
 }

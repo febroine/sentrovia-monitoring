@@ -64,7 +64,7 @@ export function MonitorImportDialog({ open, onOpenChange, onImported }: {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [history, setHistory] = useState<ImportRun[]>([]);
-  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyLoading, setHistoryLoading] = useState(open);
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [confirmUndoId, setConfirmUndoId] = useState<string | null>(null);
   const [undoingId, setUndoingId] = useState<string | null>(null);
@@ -75,9 +75,7 @@ export function MonitorImportDialog({ open, onOpenChange, onImported }: {
     return new Map(entries.map(([target, source]) => [target.trim(), source.trim()]));
   }, [mappingText]);
 
-  const loadHistory = useCallback(async () => {
-    setHistoryLoading(true);
-    setHistoryError(null);
+  const fetchHistory = useCallback(async () => {
     try {
       const response = await fetch("/api/monitors/imports", { cache: "no-store" });
       const data = (await response.json().catch(() => ({}))) as { runs?: ImportRun[]; message?: string };
@@ -90,9 +88,25 @@ export function MonitorImportDialog({ open, onOpenChange, onImported }: {
     }
   }, []);
 
+  async function loadHistory() {
+    setHistoryLoading(true);
+    setHistoryError(null);
+    await fetchHistory();
+  }
+
+  // Opening the dialog reloads the import history.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (wasOpen !== open) {
+    setWasOpen(open);
+    if (open) {
+      setHistoryLoading(true);
+      setHistoryError(null);
+    }
+  }
   useEffect(() => {
-    if (open) void loadHistory();
-  }, [loadHistory, open]);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the loader sets state only after its request resolves; the rule counts async callbacks as synchronous.
+    if (open) void fetchHistory();
+  }, [fetchHistory, open]);
 
   async function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];

@@ -141,6 +141,7 @@ export function ReportAnalyticsWorkspace({ onUseInPreview }: { onUseInPreview?: 
   }, []);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- first load on mount: the loading flag already starts true, and the rest of the state is set after the request resolves.
     void loadAnalytics(INITIAL_FILTERS);
   }, [loadAnalytics]);
 

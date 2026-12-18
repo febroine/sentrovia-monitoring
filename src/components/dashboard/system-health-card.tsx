@@ -45,11 +45,7 @@ export function SystemHealthCard({
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  const loadHealth = useCallback(async (showRefreshState = false) => {
-    if (showRefreshState) {
-      setRefreshing(true);
-    }
-
+  const loadHealth = useCallback(async () => {
     try {
       const response = await fetch("/api/system/health", { cache: "no-store" });
       const data = (await response.json().catch(() => null)) as {
@@ -71,7 +67,13 @@ export function SystemHealthCard({
     }
   }, []);
 
+  function refreshHealth() {
+    setRefreshing(true);
+    void loadHealth();
+  }
+
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the loader sets state only after its request resolves; the rule counts async callbacks as synchronous.
     void loadHealth();
     return startVisiblePolling(() => void loadHealth(), 15_000);
   }, [loadHealth]);
@@ -106,7 +108,7 @@ export function SystemHealthCard({
             size="icon-sm"
             aria-label="Refresh system health"
             title="Refresh system health"
-            onClick={() => void loadHealth(true)}
+            onClick={refreshHealth}
             disabled={refreshing}
           >
             <RefreshCw className={cn("size-3.5", refreshing && "animate-spin")} />

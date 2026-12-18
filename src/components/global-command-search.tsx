@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Activity, Building2, FileChartColumn, Play, Search, Settings, UserRound, ScrollText } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -28,33 +28,49 @@ export function GlobalCommandSearch({ open, onOpenChange, role }: { open: boolea
   const [checkMode, setCheckMode] = useState(false);
   const [checkingId, setCheckingId] = useState<string | null>(null);
 
-  const quickActions = useMemo(() => [
+  function startCheckMode() {
+    setCheckMode(true);
+    inputRef.current?.focus();
+  }
+
+  const quickActions = [
     hasPermission(role, "monitors.manage") ? { label: "Add monitor", icon: Activity, href: "/monitoring?create=1" } : null,
-    hasPermission(role, "monitors.manage") ? { label: "Run check", icon: Play, onClick: () => { setCheckMode(true); inputRef.current?.focus(); } } : null,
+    hasPermission(role, "monitors.manage") ? { label: "Run check", icon: Play } : null,
     hasPermission(role, "reports.manage") ? { label: "Create report", icon: FileChartColumn, href: "/reports?mode=preview" } : null,
     hasPermission(role, "companies.manage") ? { label: "Add company", icon: Building2, href: "/companies?create=1" } : null,
-  ].filter(Boolean) as Array<{ label: string; icon: typeof Activity; href?: string; onClick?: () => void }>, [role]);
+  ].filter(Boolean) as Array<{ label: string; icon: typeof Activity; href?: string }>;
 
-  useEffect(() => {
+  // Closing the dialog starts the next search from scratch.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (wasOpen !== open) {
+    setWasOpen(open);
     if (!open) {
       setQuery("");
       setResults([]);
+      setLoading(false);
       setError(null);
       setCheckMode(false);
-      return;
     }
+  }
+
+  function updateQuery(next: string) {
+    setQuery(next);
+    if (next.trim().length < 2) {
+      setResults([]);
+      setLoading(false);
+      setError(null);
+    }
+  }
+
+  useEffect(() => {
+    if (!open) return;
     const frame = window.requestAnimationFrame(() => inputRef.current?.focus());
     return () => window.cancelAnimationFrame(frame);
   }, [open]);
 
   useEffect(() => {
     const trimmed = query.trim();
-    if (trimmed.length < 2) {
-      setResults([]);
-      setLoading(false);
-      setError(null);
-      return;
-    }
+    if (trimmed.length < 2) return;
     const controller = new AbortController();
     const timeout = window.setTimeout(async () => {
       setLoading(true);
@@ -111,7 +127,7 @@ export function GlobalCommandSearch({ open, onOpenChange, role }: { open: boolea
         <div className="px-5 pt-4">
           <div className="relative">
             <Search aria-hidden="true" className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input ref={inputRef} value={query} onChange={(event) => setQuery(event.target.value)} placeholder={checkMode ? "Search monitors" : "Search workspace"} aria-label="Search workspace" className="pl-9" />
+            <Input ref={inputRef} value={query} onChange={(event) => updateQuery(event.target.value)} placeholder={checkMode ? "Search monitors" : "Search workspace"} aria-label="Search workspace" className="pl-9" />
           </div>
         </div>
         <div className="max-h-[50vh] overflow-y-auto px-5 pb-5 pt-4">
@@ -121,7 +137,7 @@ export function GlobalCommandSearch({ open, onOpenChange, role }: { open: boolea
               <div className="grid gap-1 sm:grid-cols-2">
                 {quickActions.map((action) => {
                   const Icon = action.icon;
-                  return <button key={action.label} type="button" onClick={() => action.href ? navigate(action.href) : action.onClick?.()} className="flex min-h-10 items-center gap-3 rounded-sm px-3 py-2 text-left text-sm hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><Icon aria-hidden="true" className="size-4 text-muted-foreground" /><span>{action.label}</span></button>;
+                  return <button key={action.label} type="button" onClick={() => action.href ? navigate(action.href) : startCheckMode()} className="flex min-h-10 items-center gap-3 rounded-sm px-3 py-2 text-left text-sm hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><Icon aria-hidden="true" className="size-4 text-muted-foreground" /><span>{action.label}</span></button>;
                 })}
               </div>
             </section>

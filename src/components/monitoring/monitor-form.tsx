@@ -103,9 +103,13 @@ export function MonitorForm({
   const errorLabel = errorLocation && "label" in errorLocation ? errorLocation.label : undefined;
 
   // A failed save opens the tab holding the field and focuses it, so the cause is in view.
+  const [shownSubmitError, setShownSubmitError] = useState(submitError);
+  if (shownSubmitError !== submitError) {
+    setShownSubmitError(submitError);
+    if (errorTab) setTab(errorTab);
+  }
   useEffect(() => {
     if (!submitError || !errorTab) return;
-    setTab(errorTab);
     const frame = window.requestAnimationFrame(() => focusFieldByLabel(formRef.current, errorLabel));
     return () => window.cancelAnimationFrame(frame);
   }, [submitError, errorTab, errorLabel]);

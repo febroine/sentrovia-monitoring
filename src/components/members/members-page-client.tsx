@@ -273,9 +273,15 @@ export default function MembersPageClient() {
 
   // Each dialog starts without the previous one's error.
   const deleteDialogOpen = deleteTargetIds.length > 0;
-  useEffect(() => {
+  const [shownDialog, setShownDialog] = useState({ createOpen, editingMember, deleteDialogOpen });
+  if (
+    shownDialog.createOpen !== createOpen
+    || shownDialog.editingMember !== editingMember
+    || shownDialog.deleteDialogOpen !== deleteDialogOpen
+  ) {
+    setShownDialog({ createOpen, editingMember, deleteDialogOpen });
     setDialogError(null);
-  }, [createOpen, editingMember, deleteDialogOpen]);
+  }
 
   function openEdit(member: MemberRecord) {
     if (!canSelectMember(member)) {

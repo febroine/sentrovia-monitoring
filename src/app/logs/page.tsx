@@ -36,7 +36,10 @@ export default function LogsPage() {
   const [canClear, setCanClear] = useState(false);
   const [options, setOptions] = useState<LogsFilterOptions>({ companies: [], monitors: [] });
   const [presets, setPresets] = useState<LogPresetRecord[]>([]);
-  const [loading, setLoading] = useState(true);
+  // The list is loading until the current filters and page have been fetched once; a manual refresh
+  // shows the spinner too, while background polling does not.
+  const [loadedQueryKey, setLoadedQueryKey] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [presetError, setPresetError] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -71,30 +74,15 @@ export default function LogsPage() {
     }
   }, []);
 
-  const loadLogs = useCallback(async (silent = false) => {
+  const queryKey = buildLogsQueryKey(filters, page, pageSize);
+  const loading = refreshing || loadedQueryKey !== queryKey;
+
+  const loadLogs = useCallback(async (mode: "load" | "refresh" | "poll" = "load") => {
     const requestId = ++latestLogsRequestRef.current;
-    if (!silent) {
-      setLoading(true);
-    }
+    const requestKey = buildLogsQueryKey(filters, page, pageSize);
 
     try {
-      const params = new URLSearchParams();
-      Object.entries(filters).forEach(([key, value]) => {
-        if (value && value !== "all") {
-          params.set(key, value);
-        }
-      });
-      params.set("page", String(page));
-      params.set("pageSize", String(pageSize));
-      params.set("timezoneOffsetMinutes", String(new Date().getTimezoneOffset()));
-      if (filters.from) {
-        params.set("fromTimezoneOffsetMinutes", String(getLocalCalendarBoundaryOffset(filters.from)));
-      }
-      if (filters.to) {
-        params.set("toExclusiveTimezoneOffsetMinutes", String(getLocalCalendarBoundaryOffset(filters.to, 1)));
-      }
-
-      const response = await fetch(`/api/logs?${params.toString()}`, { cache: "no-store" });
+      const response = await fetch(`/api/logs?${buildLogsSearchParams(filters, page, pageSize).toString()}`, { cache: "no-store" });
       const data = (await response.json().catch(() => ({}))) as {
         message?: string;
         logs?: LogRecord[];
@@ -123,7 +111,7 @@ export default function LogsPage() {
       setCanClear(data.canClear === true);
       setError(null);
 
-      if (newIds.length > 0 && silent) {
+      if (newIds.length > 0 && mode === "poll") {
         setHighlightIds(new Set(newIds));
         window.setTimeout(() => setHighlightIds(new Set()), 4000);
       }
@@ -133,17 +121,25 @@ export default function LogsPage() {
       }
     } finally {
       if (requestId === latestLogsRequestRef.current) {
-        setLoading(false);
+        setRefreshing(false);
+        setLoadedQueryKey(requestKey);
       }
     }
   }, [filters, page, pageSize]);
 
+  // A refresh the user asked for (or one after clearing) shows the spinner even though the query is unchanged.
+  const refreshLogs = useCallback(async () => {
+    setRefreshing(true);
+    await loadLogs("refresh");
+  }, [loadLogs]);
+
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the loader sets state only after its request resolves; the rule counts async callbacks as synchronous.
     void Promise.all([loadLogs(), loadPresets()]);
   }, [loadLogs, loadPresets]);
 
   useEffect(() => {
-    return startVisiblePolling(() => void loadLogs(true), AUTO_REFRESH_MS);
+    return startVisiblePolling(() => void loadLogs("poll"), AUTO_REFRESH_MS);
   }, [loadLogs]);
 
   async function clearAllLogs() {
@@ -161,7 +157,7 @@ export default function LogsPage() {
       setSelectedIds(new Set());
       setClearConfirmationOpen(false);
       if (page === 1) {
-        await loadLogs();
+        await refreshLogs();
       } else {
         setPage(1);
       }
@@ -315,7 +311,7 @@ export default function LogsPage() {
             <Download data-icon="inline-start" className="h-4 w-4" />
             Export
           </Button>
-          <Button variant="outline" size="icon" aria-label="Refresh event logs" title="Refresh" onClick={() => void loadLogs()} disabled={loading}>
+          <Button variant="outline" size="icon" aria-label="Refresh event logs" title="Refresh" onClick={() => void refreshLogs()} disabled={loading}>
             <RefreshCw className={loading ? "h-4 w-4 animate-spin" : "h-4 w-4"} />
           </Button>
           {canClear ? (
@@ -427,4 +423,27 @@ function AlertBanner({ message }: { message: string }) {
       {message}
     </div>
   );
+}
+
+function buildLogsQueryKey(filters: LogFilters, page: number, pageSize: number) {
+  return JSON.stringify([filters, page, pageSize]);
+}
+
+function buildLogsSearchParams(filters: LogFilters, page: number, pageSize: number) {
+  const params = new URLSearchParams();
+  Object.entries(filters).forEach(([key, value]) => {
+    if (value && value !== "all") {
+      params.set(key, value);
+    }
+  });
+  params.set("page", String(page));
+  params.set("pageSize", String(pageSize));
+  params.set("timezoneOffsetMinutes", String(new Date().getTimezoneOffset()));
+  if (filters.from) {
+    params.set("fromTimezoneOffsetMinutes", String(getLocalCalendarBoundaryOffset(filters.from)));
+  }
+  if (filters.to) {
+    params.set("toExclusiveTimezoneOffsetMinutes", String(getLocalCalendarBoundaryOffset(filters.to, 1)));
+  }
+  return params;
 }

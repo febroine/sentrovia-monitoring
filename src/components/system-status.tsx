@@ -24,12 +24,11 @@ export function SystemStatus({ use24HourClock = true }: { use24HourClock?: boole
   const [systemData, setSystemData] = useState<SystemData | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+  // When the worker figures below were last measured; ages are counted from here rather than from
+  // the render, which has to stay pure.
+  const [measuredAt, setMeasuredAt] = useState<number | null>(null);
 
-  const refreshAll = useCallback(async (showSpinner: boolean) => {
-    if (showSpinner) {
-      setRefreshing(true);
-    }
-
+  const refreshAll = useCallback(async () => {
     try {
       const response = await fetch("/api/system", { cache: "no-store" });
       if (!response.ok) {
@@ -41,15 +40,22 @@ export function SystemStatus({ use24HourClock = true }: { use24HourClock?: boole
       await loadWorker();
       setLastUpdated(new Date());
     } finally {
-      if (showSpinner) {
-        setRefreshing(false);
-      }
+      setMeasuredAt(Date.now());
     }
   }, [loadWorker]);
 
+  async function refreshWithSpinner() {
+    setRefreshing(true);
+    try {
+      await refreshAll();
+    } finally {
+      setRefreshing(false);
+    }
+  }
+
   useEffect(() => {
-    void refreshAll(false);
-    return startVisiblePolling(() => void refreshAll(false), REFRESH_INTERVAL_MS);
+    void refreshAll();
+    return startVisiblePolling(() => void refreshAll(), REFRESH_INTERVAL_MS);
   }, [refreshAll]);
 
   const workerActive = worker?.running ?? false;
@@ -57,14 +63,14 @@ export function SystemStatus({ use24HourClock = true }: { use24HourClock?: boole
   const processAlive = worker?.processAlive ?? false;
   const connectivityOffline = desiredRunning && worker?.connectivityStatus === "offline";
   const shouldOfferStop = desiredRunning && (workerActive || processAlive);
-  const uptimeSeconds = worker?.startedAt
-    ? Math.floor((Date.now() - new Date(worker.startedAt).getTime()) / 1000)
+  const uptimeSeconds = worker?.startedAt && measuredAt !== null
+    ? Math.max(0, Math.floor((measuredAt - new Date(worker.startedAt).getTime()) / 1000))
     : 0;
-  const heartbeatAgeMs = worker?.heartbeatAt
-    ? Date.now() - new Date(worker.heartbeatAt).getTime()
+  const heartbeatAgeMs = worker?.heartbeatAt && measuredAt !== null
+    ? measuredAt - new Date(worker.heartbeatAt).getTime()
     : null;
   const heartbeatStale = Boolean(
-    desiredRunning && (heartbeatAgeMs === null || heartbeatAgeMs > HEARTBEAT_STALE_MS)
+    desiredRunning && measuredAt !== null && (heartbeatAgeMs === null || heartbeatAgeMs > HEARTBEAT_STALE_MS)
   );
 
   return (
@@ -99,7 +105,7 @@ export function SystemStatus({ use24HourClock = true }: { use24HourClock?: boole
             </div>
           </div>
 
-          <Button type="button" variant="outline" size="icon-sm" aria-label="Refresh worker runtime" title="Refresh" onClick={() => void refreshAll(true)}>
+          <Button type="button" variant="outline" size="icon-sm" aria-label="Refresh worker runtime" title="Refresh" onClick={() => void refreshWithSpinner()}>
             <RefreshCw className={cn("size-3.5", refreshing && "animate-spin")} />
           </Button>
         </div>

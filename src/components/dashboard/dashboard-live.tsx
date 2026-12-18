@@ -73,11 +73,14 @@ export function DashboardLive({ initialData }: { initialData: DashboardData }) {
     return () => stream.close();
   }, []);
 
-  useEffect(() => {
+  // Opening the editor starts from the preferences in effect now.
+  function toggleCustomization() {
+    setCustomizationError(null);
     if (!customizationOpen) {
       setDraftPreferences(data.preferences);
     }
-  }, [customizationOpen, data.preferences]);
+    setCustomizationOpen(!customizationOpen);
+  }
 
   async function savePreferences() {
     setSavingPreferences(true);
@@ -201,7 +204,7 @@ export function DashboardLive({ initialData }: { initialData: DashboardData }) {
               {streamClosed ? "Offline" : streamError ? "Reconnecting" : "Live"}
             </span>
           </div>
-          <Button variant="outline" size="sm" onClick={() => { setCustomizationError(null); setCustomizationOpen((open) => !open); }}>
+          <Button variant="outline" size="sm" onClick={toggleCustomization}>
               <SlidersHorizontal data-icon="inline-start" className="h-4 w-4" />
             Customize
           </Button>
