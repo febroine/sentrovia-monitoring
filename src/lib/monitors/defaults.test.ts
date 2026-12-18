@@ -13,6 +13,14 @@ describe("buildDefaultMonitorForm", () => {
     });
   });
 
+  it("starts new monitors with the workspace recovery threshold", () => {
+    const settings = structuredClone(DEFAULT_SETTINGS);
+    settings.monitoring.recoveryThreshold = 3;
+
+    expect(buildDefaultMonitorForm(settings).recoveryThreshold).toBe(3);
+    expect(buildDefaultMonitorForm(null).recoveryThreshold).toBe(1);
+  });
+
   it("defaults to email and Telegram with public visibility when settings are unavailable", () => {
     expect(buildDefaultMonitorForm(null)).toMatchObject({
       notificationPref: "both",

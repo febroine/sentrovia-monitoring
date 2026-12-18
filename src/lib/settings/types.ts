@@ -68,6 +68,7 @@ export interface SettingsPayload {
     timeout: number;
     slowResponseThresholdMs: number | null;
     retries: number;
+    recoveryThreshold: number;
     batchSize: number;
     method: string;
     responseMaxLength: number;
@@ -75,8 +76,6 @@ export interface SettingsPayload {
     checkSslExpiry: boolean;
     ignoreSslErrors: boolean;
     cacheBuster: boolean;
-    saveErrorPages: boolean;
-    saveSuccessPages: boolean;
   };
   appearance: {
     reduceMotion: boolean;
@@ -237,6 +236,7 @@ export const DEFAULT_SETTINGS: SettingsPayload = {
     timeout: 60000,
     slowResponseThresholdMs: null,
     retries: 3,
+    recoveryThreshold: 1,
     batchSize: 20,
     method: "GET",
     responseMaxLength: 1024,
@@ -244,8 +244,6 @@ export const DEFAULT_SETTINGS: SettingsPayload = {
     checkSslExpiry: false,
     ignoreSslErrors: false,
     cacheBuster: false,
-    saveErrorPages: false,
-    saveSuccessPages: false,
   },
   appearance: {
     reduceMotion: false,

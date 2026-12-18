@@ -159,8 +159,6 @@ const monitorInputObjectSchema = z
     checkSslExpiry: z.boolean().default(false),
     ignoreSslErrors: z.boolean().default(false),
     cacheBuster: z.boolean().default(false),
-    saveErrorPages: z.boolean().default(false),
-    saveSuccessPages: z.boolean().default(false),
     responseMaxLength: z.coerce.number().int().min(0, "Response max length must be between 0 and 100000.").max(100_000, "Response max length must be between 0 and 100000."),
     telegramTemplate: optionalString(4000),
     emailSubject: optionalString(500),

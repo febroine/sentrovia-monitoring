@@ -103,8 +103,6 @@ export interface MonitorRecord {
   checkSslExpiry: boolean;
   ignoreSslErrors: boolean;
   cacheBuster: boolean;
-  saveErrorPages: boolean;
-  saveSuccessPages: boolean;
   responseMaxLength: number;
   telegramTemplate: string | null;
   emailSubject: string | null;
@@ -350,8 +348,6 @@ export interface MonitorPayload {
   checkSslExpiry: boolean;
   ignoreSslErrors: boolean;
   cacheBuster: boolean;
-  saveErrorPages: boolean;
-  saveSuccessPages: boolean;
   responseMaxLength: number;
   telegramTemplate: string;
   emailSubject: string;
@@ -453,8 +449,6 @@ export const DEFAULT_MONITOR_FORM: MonitorPayload = {
   checkSslExpiry: false,
   ignoreSslErrors: false,
   cacheBuster: false,
-  saveErrorPages: false,
-  saveSuccessPages: false,
   responseMaxLength: 1024,
   telegramTemplate: "",
   emailSubject: "",

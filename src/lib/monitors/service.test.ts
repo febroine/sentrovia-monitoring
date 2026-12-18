@@ -430,8 +430,6 @@ function buildMonitorInput(overrides: Partial<MonitorInput> = {}): MonitorInput 
     checkSslExpiry: false,
     ignoreSslErrors: false,
     cacheBuster: false,
-    saveErrorPages: false,
-    saveSuccessPages: false,
     responseMaxLength: 1024,
     telegramTemplate: null,
     emailSubject: null,

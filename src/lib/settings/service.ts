@@ -137,8 +137,7 @@ const USER_SETTINGS_COLUMN_MAP = {
   monitoringCheckSslExpiry: "monitoring_check_ssl_expiry",
   monitoringIgnoreSslErrors: "monitoring_ignore_ssl_errors",
   monitoringCacheBuster: "monitoring_cache_buster",
-  monitoringSaveErrorPages: "monitoring_save_error_pages",
-  monitoringSaveSuccessPages: "monitoring_save_success_pages",
+  monitoringRecoveryThreshold: "monitoring_recovery_threshold",
   reduceMotion: "reduce_motion",
   compactDensity: "compact_density",
   sidebarAccent: "sidebar_accent",
@@ -469,13 +468,9 @@ export async function getSettings(
         DEFAULT_SETTINGS.monitoring.ignoreSslErrors
       ),
       cacheBuster: booleanOrDefault(settings?.monitoringCacheBuster, DEFAULT_SETTINGS.monitoring.cacheBuster),
-      saveErrorPages: booleanOrDefault(
-        settings?.monitoringSaveErrorPages,
-        DEFAULT_SETTINGS.monitoring.saveErrorPages
-      ),
-      saveSuccessPages: booleanOrDefault(
-        settings?.monitoringSaveSuccessPages,
-        DEFAULT_SETTINGS.monitoring.saveSuccessPages
+      recoveryThreshold: numberOrDefault(
+        settings?.monitoringRecoveryThreshold,
+        DEFAULT_SETTINGS.monitoring.recoveryThreshold
       ),
     },
     appearance: {
@@ -877,8 +872,7 @@ async function persistSettings(
     monitoringCheckSslExpiry: input.monitoring.checkSslExpiry,
     monitoringIgnoreSslErrors: input.monitoring.ignoreSslErrors,
     monitoringCacheBuster: input.monitoring.cacheBuster,
-    monitoringSaveErrorPages: input.monitoring.saveErrorPages,
-    monitoringSaveSuccessPages: input.monitoring.saveSuccessPages,
+    monitoringRecoveryThreshold: input.monitoring.recoveryThreshold,
     reduceMotion: input.appearance.reduceMotion,
     compactDensity: input.appearance.compactDensity,
     sidebarAccent: input.appearance.sidebarAccent,

@@ -666,6 +666,17 @@ export function MonitoringSettingsTab({ settings, saving, saveSettings, updateSe
               />
             </Field>
             <Field
+              label="Consecutive successes to recover"
+              hint="Successful checks in a row before an outage closes and the recovery alert is sent. New monitors start with this value; 1 closes the outage on the first success."
+            >
+              <NumberInput
+                min={1}
+                max={10}
+                value={settings.monitoring.recoveryThreshold}
+                onValueChange={(value) => updateSetting("monitoring.recoveryThreshold", value)}
+              />
+            </Field>
+            <Field
               label="Worker batch size"
               hint="Maximum number of this workspace's due monitors the worker claims at once. Free worker slots also limit each claim, and a slow check never holds back the others."
             >

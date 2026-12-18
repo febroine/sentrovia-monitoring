@@ -215,6 +215,17 @@ describe("settings schema", () => {
     expect(parsed.success).toBe(false);
   });
 
+  it("keeps the recovery threshold between 1 and 10 and defaults older payloads to 1", () => {
+    const base = buildSettingsPayload();
+    const { recoveryThreshold: _omitted, ...legacyMonitoring } = base.monitoring;
+    void _omitted;
+
+    expect(settingsSchema.parse({ ...base, monitoring: legacyMonitoring }).monitoring.recoveryThreshold).toBe(1);
+    expect(settingsSchema.parse({ ...base, monitoring: { ...base.monitoring, recoveryThreshold: 3 } }).monitoring.recoveryThreshold).toBe(3);
+    expect(settingsSchema.safeParse({ ...base, monitoring: { ...base.monitoring, recoveryThreshold: 0 } }).success).toBe(false);
+    expect(settingsSchema.safeParse({ ...base, monitoring: { ...base.monitoring, recoveryThreshold: 11 } }).success).toBe(false);
+  });
+
   it("accepts an optional slow-response threshold below the hard timeout", () => {
     const parsed = settingsSchema.parse({
       ...buildSettingsPayload(),

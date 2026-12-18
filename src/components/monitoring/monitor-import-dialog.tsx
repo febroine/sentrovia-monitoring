@@ -25,7 +25,7 @@ const DEFAULT_MAPPING = [
   "notificationPref=notificationPref", "notificationLanguage=notificationLanguage", "notifEmail=notifEmail",
   "telegramChatId=telegramChatId", "maxRedirects=maxRedirects", "ipFamily=ipFamily",
   "checkSslExpiry=checkSslExpiry", "ignoreSslErrors=ignoreSslErrors", "cacheBuster=cacheBuster",
-  "saveErrorPages=saveErrorPages", "saveSuccessPages=saveSuccessPages", "responseMaxLength=responseMaxLength",
+  "responseMaxLength=responseMaxLength",
   "isActive=isActive", "publishOnStatusPage=publishOnStatusPage",
 ].join("\n");
 

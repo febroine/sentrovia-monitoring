@@ -268,8 +268,6 @@ export function toMonitorPayload(record: MonitorRecord): MonitorPayload {
     checkSslExpiry: record.checkSslExpiry,
     ignoreSslErrors: record.ignoreSslErrors,
     cacheBuster: record.cacheBuster,
-    saveErrorPages: record.saveErrorPages,
-    saveSuccessPages: record.saveSuccessPages,
     responseMaxLength: record.responseMaxLength,
     telegramTemplate: record.telegramTemplate ?? "",
     emailSubject: record.emailSubject ?? "",

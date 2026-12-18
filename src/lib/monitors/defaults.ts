@@ -17,14 +17,13 @@ export function buildDefaultMonitorForm(settings: SettingsPayload | null) {
     timeout: settings.monitoring.timeout,
     slowResponseThresholdMs: settings.monitoring.slowResponseThresholdMs,
     retries: settings.monitoring.retries,
+    recoveryThreshold: settings.monitoring.recoveryThreshold,
     method: settings.monitoring.method as MonitorPayload["method"],
     responseMaxLength: settings.monitoring.responseMaxLength,
     maxRedirects: settings.monitoring.maxRedirects,
     checkSslExpiry: settings.monitoring.checkSslExpiry,
     ignoreSslErrors: settings.monitoring.ignoreSslErrors,
     cacheBuster: settings.monitoring.cacheBuster,
-    saveErrorPages: settings.monitoring.saveErrorPages,
-    saveSuccessPages: settings.monitoring.saveSuccessPages,
     notificationPref: settings.notifications.defaultMonitorNotificationPref,
   };
 }

@@ -118,6 +118,7 @@ const settingsObjectSchema = z.object({
     timeout: z.coerce.number().int().min(1000).max(120000),
     slowResponseThresholdMs: z.number().int().min(1).max(119999).nullable().default(null),
     retries: z.coerce.number().int().min(2).max(10),
+    recoveryThreshold: z.coerce.number().int().min(1).max(10).default(1),
     batchSize: z.coerce.number().int().min(1).max(500),
     method: z.enum(["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]),
     responseMaxLength: z.coerce.number().int().min(0).max(100_000),
@@ -125,8 +126,6 @@ const settingsObjectSchema = z.object({
     checkSslExpiry: z.boolean(),
     ignoreSslErrors: z.boolean(),
     cacheBuster: z.boolean(),
-    saveErrorPages: z.boolean(),
-    saveSuccessPages: z.boolean(),
   }).superRefine((value, context) => {
     if (value.slowResponseThresholdMs !== null && value.slowResponseThresholdMs >= value.timeout) {
       context.addIssue({

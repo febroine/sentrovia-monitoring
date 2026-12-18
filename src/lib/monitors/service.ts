@@ -873,8 +873,6 @@ function buildBulkEditableMonitorValues(
     checkSslExpiry: supportsHttpOptions ? input.checkSslExpiry : false,
     ignoreSslErrors: supportsHttpOptions ? input.ignoreSslErrors : false,
     cacheBuster: supportsHttpOptions ? input.cacheBuster : false,
-    saveErrorPages: supportsHttpOptions ? input.saveErrorPages : false,
-    saveSuccessPages: supportsHttpOptions ? input.saveSuccessPages : false,
     responseMaxLength: usesSyntheticGet ? 0 : input.responseMaxLength,
   };
 }
@@ -1484,8 +1482,6 @@ function buildTypeSpecificMonitorValues(
     checkSslExpiry: supportsHttpOptions ? input.checkSslExpiry : false,
     ignoreSslErrors: supportsHttpOptions ? input.ignoreSslErrors : false,
     cacheBuster: supportsHttpOptions ? input.cacheBuster : false,
-    saveErrorPages: supportsHttpOptions ? input.saveErrorPages : false,
-    saveSuccessPages: supportsHttpOptions ? input.saveSuccessPages : false,
     responseMaxLength: usesSyntheticGet ? 0 : input.responseMaxLength,
   };
 }

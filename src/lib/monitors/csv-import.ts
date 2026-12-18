@@ -60,8 +60,6 @@ const BOOLEAN_FIELDS = [
   "checkSslExpiry",
   "ignoreSslErrors",
   "cacheBuster",
-  "saveErrorPages",
-  "saveSuccessPages",
   "sendOutageScreenshot",
   "isActive",
   "publishOnStatusPage",
