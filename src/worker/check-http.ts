@@ -299,12 +299,15 @@ async function requestWithRedirects(
           return;
         }
 
-        consumeResponse(response, monitor.responseMaxLength).then(
+        consumeResponse(response, resolveBodyReadLimit(monitor)).then(
           (bodyText) => {
             if (recorder && hop) {
               hop.timings.totalMs = Date.now() - hopStartedAt;
               recorder.stage = "response";
-              recorder.finalBody = { text: bodyText, contentType: readHeader(response.headers["content-type"]) };
+              recorder.finalBody = {
+                text: retainBodyForEvidence(bodyText, monitor.responseMaxLength),
+                contentType: readHeader(response.headers["content-type"]),
+              };
             }
             resolveOnce({
               statusCode,
@@ -508,11 +511,30 @@ function buildRequestTimeoutError(timeoutMs: number) {
   return new Error(`Request timed out after ${timeoutMs}ms`);
 }
 
-async function consumeResponse(response: IncomingMessage, responseMaxLength: number) {
-  const configuredLimit = Number.isFinite(responseMaxLength) ? Math.max(0, responseMaxLength) : 0;
-  const limit = configuredLimit > 0
+// Keyword and JSON assertions read the whole body up to the absolute limit: the configured response
+// length only bounds what is kept as evidence. Truncating the assertion input to it (1 KB by default)
+// reported a keyword further down the page as missing, a false outage.
+export function resolveBodyReadLimit(monitor: Pick<Monitor, "monitorType" | "responseMaxLength">) {
+  if (monitor.monitorType === "keyword" || monitor.monitorType === "json") {
+    return ABSOLUTE_RESPONSE_BODY_LIMIT_BYTES;
+  }
+  const configuredLimit = normalizeResponseMaxLength(monitor.responseMaxLength);
+  return configuredLimit > 0
     ? Math.min(configuredLimit, ABSOLUTE_RESPONSE_BODY_LIMIT_BYTES)
     : ABSOLUTE_RESPONSE_BODY_LIMIT_BYTES;
+}
+
+// The part of the body kept as failure evidence; 0 keeps up to the absolute limit, as before.
+export function retainBodyForEvidence(bodyText: string, responseMaxLength: number) {
+  const configuredLimit = normalizeResponseMaxLength(responseMaxLength);
+  return configuredLimit > 0 ? bodyText.slice(0, configuredLimit) : bodyText;
+}
+
+function normalizeResponseMaxLength(responseMaxLength: number) {
+  return Number.isFinite(responseMaxLength) ? Math.max(0, Math.floor(responseMaxLength)) : 0;
+}
+
+async function consumeResponse(response: IncomingMessage, limit: number) {
   const chunks: Buffer[] = [];
   let received = 0;
 

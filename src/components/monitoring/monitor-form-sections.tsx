@@ -577,7 +577,7 @@ export function CheckMonitorSettings({
                       value={values.responseMaxLength}
                       onValueChange={(value) => onFieldChange("responseMaxLength", value)}
                     />
-                    <p className="text-[11px] text-muted-foreground">Set to 0 to avoid retaining response content.</p>
+                    <p className="text-[11px] text-muted-foreground">Bytes of the response kept as failure evidence; 0 uses the 100 KB limit. Keyword and JSON assertions always read up to 100 KB.</p>
                   </Field>
                 </div>
 

@@ -250,6 +250,64 @@ describe("http monitor checks", () => {
     expect(result.errorMessage).toBe("Service returned HTTP 500.");
   });
 
+  it("finds a keyword beyond the response length kept as evidence", async () => {
+    const server = await createServer((_, response) => {
+      response.writeHead(200, { "Content-Type": "text/html" });
+      response.end(`<html><head>${"x".repeat(5_000)}</head><body>Status OK</body></html>`);
+    });
+
+    const result = await checkHttpMonitor(
+      buildHttpMonitor({
+        monitorType: "keyword",
+        url: `http://127.0.0.1:${resolveServerPort(server)}/long`,
+        keywordQuery: "Status OK",
+        responseMaxLength: 1024,
+      })
+    );
+
+    expect(result.ok).toBe(true);
+  });
+
+  it("evaluates a JSON path beyond the response length kept as evidence", async () => {
+    const server = await createServer((_, response) => {
+      response.writeHead(200, { "Content-Type": "application/json" });
+      response.end(JSON.stringify({ padding: "x".repeat(5_000), status: "healthy" }));
+    });
+
+    const result = await checkHttpMonitor(
+      buildHttpMonitor({
+        monitorType: "json",
+        url: `http://127.0.0.1:${resolveServerPort(server)}/long.json`,
+        jsonPath: "status",
+        jsonExpectedValue: "healthy",
+        jsonMatchMode: "equals",
+        responseMaxLength: 1024,
+      })
+    );
+
+    expect(result.ok).toBe(true);
+  });
+
+  it("keeps only the configured response length as evidence when an assertion fails", async () => {
+    const server = await createServer((_, response) => {
+      response.writeHead(200, { "Content-Type": "text/plain" });
+      response.end(`maintenance ${"y".repeat(5_000)}`);
+    });
+
+    const result = await checkHttpMonitor(
+      buildHttpMonitor({
+        monitorType: "keyword",
+        url: `http://127.0.0.1:${resolveServerPort(server)}/maintenance`,
+        keywordQuery: "Status OK",
+        responseMaxLength: 64,
+      })
+    );
+
+    expect(result.ok).toBe(false);
+    expect(result.evidence?.body?.excerpt.length ?? 0).toBeLessThanOrEqual(64);
+    expect(result.evidence?.body?.excerpt).toContain("maintenance");
+  });
+
   it("decompresses gzip responses before evaluating keyword assertions", async () => {
     const server = await createServer((_, response) => {
       response.writeHead(200, { "Content-Encoding": "gzip" });
